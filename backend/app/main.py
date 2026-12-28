@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.concurrency import run_in_threadpool
 
+from app.ai.codex import CodexProvider, ProviderStatus
 from app.core.database import ROOT, database_ready, schema_heads
 from app.jobs.routes import router as jobs
 from app.profile.routes import router as profile
@@ -97,6 +98,11 @@ async def invalid_input(request: Request, exc: RequestValidationError) -> JSONRe
 @app.exception_handler(SQLAlchemyError)
 async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:
     return error(503, "database_error", "Database operation failed. Check system status.")
+
+
+@app.get("/api/v1/ai/status", tags=["ai"])
+async def ai_status() -> ProviderStatus:
+    return CodexProvider().health()
 
 
 @app.get("/health/live")

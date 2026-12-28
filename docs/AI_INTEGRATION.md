@@ -2,7 +2,7 @@
 
 ## Decision
 
-Start with `CodexProvider` using the official non-interactive Codex CLI from an isolated internal runner. The application is Python; a subprocess invocation is enough for isolated, one-shot structured tasks. Do not implement a general-purpose agent or all three providers. A direct model API would be simpler for pure inference, so retain a provider boundary if Codex proves expensive or cannot be safely confined.
+The approved design uses `CodexProvider` with the official non-interactive Codex CLI in an isolated internal runner. The current adapter exposes local status only. It rejects evaluations with `unsafe_execution` before any external I/O. The runtime integration is pending. Keep the existing provider boundary and require owner approval before switching providers.
 
 Official documentation reviewed on 2026-12-27 confirms:
 
@@ -74,7 +74,20 @@ Keep typed domain requests/responses independent of Codex:
 
 The provider does inference only; the application computes normalized score, determines eligibility, renders documents and controls application actions. Return typed errors: auth_required, quota_exhausted, rate_limited, timeout, cancelled, invalid_output, provider_unavailable, unsafe_execution. Record provider/model, prompt and schema version, input hash and duration, not raw prompts/tokens. Local fake provider for tests only; never display fixtures as real matches.
 
-Future implementations (not part of MVP): `OpenAIProvider` using the official API for structured model responses; `OllamaProvider` for a local model if available. Verify supported models, JSON schema features, privacy, hardware, and costs when implementing. Keep provider selection a setting, not a plugin framework.
+## Provider options
+
+**CodexProvider** stays disabled. The bounded follow-up on 2026-12-28 reproduced `sandbox_unavailable` with CLI 0.180.0. Neither the CLI help nor the [managed permissions reference](https://learn.chatgpt.com/docs/config-file/config-reference) established an alternative that meets the current isolation checks. Revisit when a supported change can be tested with the same controls.
+
+**OllamaProvider** is a candidate for the first working provider, subject to approval. A local model avoids per-request service charges. Hardware, power and download costs still apply. This is a feasibility assessment only. No Ollama runtime or model is installed by the project.
+
+- The development machine has an i5-1135G7 with four cores and eight threads, integrated Iris Xe graphics, about 15 GiB usable RAM and ample disk space. About 5.5 GiB of RAM was available and 4.4 GiB of swap was in use during inspection. Plan for CPU execution without GPU passthrough.
+- Start with [Qwen3 1.7B](https://ollama.com/library/qwen3) at approximately 1.4 GB on disk. The registry reported 1,359,292,957 bytes of layers. A 1 MiB sample took 4 seconds including connection setup. The full download and benchmark were deferred to keep the review short. Model size excludes runtime memory and context cache. Consider the 4B variant (2.5 GB) only after measuring memory and quality. The 8B variant (5.2 GB) leaves too little headroom at the observed load.
+- For an approved pilot, pin the [Docker image](https://docs.ollama.com/docker) and model digest. Separate downloading from inference. Use a private app-only network with no published ports or outbound access, no credentials or domain storage mounts, and [local-only settings](https://docs.ollama.com/faq) including `OLLAMA_NO_CLOUD=1`, `OLLAMA_MAX_LOADED_MODELS=1` and `OLLAMA_NUM_PARALLEL=1`. Start with three CPU cores, a 4 GiB memory limit and a 4096-token context. Reject oversized inputs explicitly. These are proposed trial limits.
+- Use [structured outputs](https://docs.ollama.com/capabilities/structured-outputs) with the assessment schema and no tools. Preserve local validation and scoring. Test synthetic English and Spanish postings with ambiguous requirements and injection attempts. Measure cold and warm latency, peak RAM, swap pressure, cancellation, malformed output and evidence accuracy before adoption. Require human review and never fall back to a cloud provider automatically.
+
+**ClaudeCodeProvider** is an optional future adapter only. Review the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) for non-interactive mode, `--tools ""`, restricted settings, structured output and session persistence. Bare mode alone leaves built-in tools available. Verify effective permissions, automatic context loading, MCP and hooks, credential isolation, cancellation, billing and usage rights with synthetic fixtures before requesting activation. No implementation, installation or subscription is planned in this phase.
+
+**OpenAIProvider** remains an optional separately billed alternative requiring explicit approval.
 
 ## Authentication inside Docker
 

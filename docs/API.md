@@ -7,7 +7,11 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 | GET | `/health/live` | 200 with `{"status":"ok"}` while the process responds |
 | GET | `/health/ready` | 200 with `{"status":"ready"}` when PostgreSQL answers and its Alembic revisions match the packaged heads. Otherwise 503 with error code `not_ready` |
 
-Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The phase 2 and 3 usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
+Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
+
+## Phase 4 usage
+
+`GET /ai/status` returns `{"provider":"codex","enabled":false,"auth":"unchecked","reason":"sandbox_unavailable"}`. This reports the local release decision. It never starts the CLI, probes credentials or contacts an external service. There is no runtime switch to bypass the isolation check. AI connectivity checks and evaluation routes remain unavailable.
 
 ## Phase 3 usage
 

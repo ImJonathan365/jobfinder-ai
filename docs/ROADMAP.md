@@ -14,6 +14,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Phase 4 follow-up (2026-12-28).** Seven [offline inference tests](AI_INTEGRATION.md#inference-only-experiment) passed with Codex CLI 0.180.0 and a loopback fixture. They reproduce automatic global instruction loading, rejected tool requests and structured responses even while the command sandbox fails. The two process tests passed again. The existing real-data gate remains closed.
 
+**Provider review (2026-12-28).** The disabled Codex adapter and local status endpoint passed the 30-test backend suite in Compose. The command isolation check still fails. The [Ollama feasibility review](AI_INTEGRATION.md#provider-options) proposes a small CPU model for a separately approved pilot. Claude Code remains a documentation-only option. No switch of provider or change to the phase 4 acceptance criteria has been approved.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |
@@ -25,7 +27,7 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 | 6. Application tracking and release | Manual applications, activity log, operational cleanup | Open official link, record manual status and notes, display history; restart preserves all records/files; backup and restore verified in fresh stack; destructive reset documented and never automatic. Automatic submission remains off/unavailable. |
 | 7. Source expansion | Costa Rican public portals and other permitted feeds | Per-source permission/terms and retention reviewed; original link and access strategy documented; real authorized read test, duplication and expiry tests; internal-only PIEP competitions excluded from actionable results. Manual import remains the fallback. |
 | 8. Optional automatic submission | Policy UI, deterministic gate, verified authorized adapter | Explicit employer opt-in plus global switch default off; all mandatory/evidence, availability, CV, declarations and authorization gates verified; blocked cases pending review; single reservation; duplicate, crash and ambiguous receipt tests; revocation/kill switch respected before send. No real submission tests unless owner authorizes exact target and mechanism. No release if no authorized adapter exists. |
-| 9. Optional providers | OpenAI or Ollama if justified | Use same contract and tests; verify cost, data handling and output capability separately. No provider added merely to complete the list. |
+| 9. Optional providers | OpenAI, Ollama or Claude Code if justified | Use the same contract and tests. Verify cost, isolation, data handling and output capability separately. No provider added merely to complete the list. |
 
 The first usable MVP is phases 1-6. The owner can manually import public-sector vacancies even before their connectors are verified. Phase 8 is conditional, not a commitment to bypass unsupported portals.
 
