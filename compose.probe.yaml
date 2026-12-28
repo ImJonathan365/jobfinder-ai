@@ -1,0 +1,16 @@
+name: jobfinder-probe
+services:
+  probe:
+    build: ./runner
+    command: ["python", "isolation.py"]
+    init: true
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /codex-home:uid=1000,gid=1000,mode=0700,size=32m,noexec,nosuid
+    cpus: 1
+    pids_limit: 96
+    mem_limit: 512m

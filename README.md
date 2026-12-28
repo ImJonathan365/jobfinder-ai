@@ -4,6 +4,8 @@ A personal, local-first job search assistant for Costa Rica.
 
 **Phase 3 (Authorized discovery)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler.
 
+**Phase 4 (Codex assessment)** is blocked on [command isolation in Docker](docs/AI_INTEGRATION.md#offline-isolation-check). AI is disabled. The regular stack runs without Codex or an OpenAI account.
+
 ## Available now
 
 - **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.

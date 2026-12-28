@@ -15,6 +15,30 @@ Official documentation reviewed on 2026-12-27 confirms:
 
 These are documented capabilities, not a successful integration test. Pin the actual CLI build and verify flags, authentication, schema output, permissions and cancellation inside the intended Docker environment before enabling real profile processing.
 
+## Offline isolation check
+
+Phase 4 is blocked as of 2026-12-28. The regular Compose stack still contains only the application and database. The separate probe builds Codex CLI 0.180.0 and its bundled bubblewrap from the locked npm package. The build requires registry access. The disposable test container runs as UID 1000 without network access, published ports, capabilities, host mounts, persistent credentials or application data.
+
+Run from the repository root with Docker Compose.
+
+```sh
+docker compose -f compose.probe.yaml build probe
+docker compose -f compose.probe.yaml run --rm -T probe python -m unittest -v test_process
+docker compose -f compose.probe.yaml run --rm -T probe
+```
+
+Only `ok` with exit status zero passes this check. Outside the Codex sandbox, the test first confirms it can read a disposable marker, the runner configuration, the parent environment and a parent descriptor for the marker, write a temporary file and connect to a loopback listener. It then requires the same program to run under the named assessment profile and fail all six operations. Codex mounts a fresh procfs and rejects a blanket deny rule on that mount. The probe checks access to the parent process directly. It never prints file contents.
+
+The control passed. The sandbox returned `sandbox_unavailable` with exit status 1. The following minimal diagnostic also failed with `bwrap: No permissions to create a new namespace`.
+
+```sh
+docker compose -f compose.probe.yaml run --rm -T probe codex sandbox --permission-profile assessment -C /tmp -- /usr/bin/true
+```
+
+This failure prevents verification of command isolation. Do not sign in, enable inference or relax Docker protections. A supported isolation configuration needs owner approval and a successful retest. Even a passing offline check would still require testing actual CLI authentication, structured output, injection resistance, usage limits and cancellation before real data could be processed.
+
+The offline backend module accepts only selected fields from confirmed professional records and excludes unearned certifications. It masks common URLs, email addresses and phone numbers in text. This heuristic cannot guarantee removal of personal information. It rejects oversized inputs, unsupported evidence IDs, repeated or absent excerpts, missing evidence for a definite conclusion and unsolicited output fields. It computes the 70/30 rubric locally. No application endpoint invokes this module yet.
+
 ## Provider contract
 
 Keep typed domain requests/responses independent of Codex:

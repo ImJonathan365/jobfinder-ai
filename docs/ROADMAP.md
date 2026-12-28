@@ -8,7 +8,9 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Phase 2 verification (2026-12-28).** Compose migrated an empty test database and upgraded the original cluster from `0001_foundation` to `0002_profile_jobs`. Six frontend tests and twelve integration tests passed, including profile confirmations, stale updates, template history and concurrent imports. A temporary jsdom container exercised the compiled forms, tracking updates and navigation against the isolated stack.
 
-**Phase 3 verification (2026-12-28).** The Greenhouse public board returned 23 records in one read-only Compose check. No live records were imported. Six frontend tests and 21 backend tests passed. An isolated jsdom run checked board setup, cancellation, history and retained results. The real scheduler launched a synthetic run at 00:48 Costa Rica time. The test app was stopped for the 00:49 occurrence and scheduled the next day on startup without replay. The main cluster upgraded to `0003_discovery`. Phase 4 awaits owner approval.
+**Phase 3 verification (2026-12-28).** The Greenhouse public board returned 23 records in one read-only Compose check. No live records were imported. Six frontend tests and 21 backend tests passed. An isolated jsdom run checked board setup, cancellation, history and retained results. The real scheduler launched a synthetic run at 00:48 Costa Rica time. The test app was stopped for the 00:49 occurrence and scheduled the next day on startup without replay. The main cluster upgraded to `0003_discovery`.
+
+**Phase 4 in progress (2026-12-28).** The [offline isolation check](AI_INTEGRATION.md#offline-isolation-check) is blocked. Docker denied namespace creation for the bundled bubblewrap. AI remains disabled. All 28 backend tests passed, including seven synthetic assessment tests. Two additional process tests verified timeout and cancellation with a child that ignored termination. The runtime provider, authentication, model checks, evaluation storage and UI are pending.
 
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |

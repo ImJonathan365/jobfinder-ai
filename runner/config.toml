@@ -1,0 +1,32 @@
+default_permissions = "assessment"
+approval_policy = "never"
+web_search = "disabled"
+cli_auth_credentials_store = "file"
+check_for_update_on_startup = false
+
+[permissions.assessment.filesystem]
+":minimal" = "read"
+"/codex-home" = "deny"
+"/run/secrets" = "deny"
+# Codex mounts a private procfs. The probe must verify parent process isolation.
+"/opt/jobfinder" = "deny"
+"/etc/codex" = "deny"
+
+[permissions.assessment.network]
+enabled = false
+
+[history]
+persistence = "none"
+
+[features]
+shell_tool = false
+shell_snapshot = false
+view_image = false
+hooks = false
+multi_agent = false
+
+[analytics]
+enabled = false
+
+[shell_environment_policy]
+inherit = "none"
