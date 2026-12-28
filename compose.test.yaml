@@ -10,3 +10,5 @@ services:
     ports: !reset []
     environment:
       POSTGRES_DB: jobfinder_tests
+      JOBFINDER_TEST_FIXTURES: "1"
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn tests.fixture_app:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --no-proxy-headers"]

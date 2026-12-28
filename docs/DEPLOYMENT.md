@@ -4,7 +4,7 @@
 
 Use Docker Engine 28+ and the Compose plugin on Linux. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required.
 
-Phase 2 runs only `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. The scheduler, artifact storage, TeX and runner in the target topology below are deferred.
+Phase 3 runs only `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. Artifact storage, TeX and runner in the target topology below are deferred.
 
 | Service | Purpose | Host ports | Data |
 | --- | --- | --- | --- |
@@ -77,17 +77,17 @@ If readiness fails, inspect `docker compose ps` and the app logs. Check secret o
 
 ## Isolated integration tests
 
-After setup, run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database on tmpfs. The write tests check the database name before using synthetic records. The frontend tests and type check run during the image build when frontend inputs change.
+After setup, run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database on tmpfs. The override starts tests.fixture_app with a synthetic Greenhouse adapter. Write tests require both the test database name and the override flag. The application in the normal stack uses the real connector. The frontend tests and type check run during the image build when frontend inputs change.
 
 ```sh
-docker compose -p jobfinder-phase2-test -f compose.yaml -f compose.test.yaml up -d --build --wait
-docker compose -p jobfinder-phase2-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
-docker compose -p jobfinder-phase2-test -f compose.yaml -f compose.test.yaml down
+docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml up -d --build --wait
+docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
+docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml down
 ```
 
 ## PostgreSQL and artifact backups
 
-The following paired backup and recovery procedure targets later phases. Phase 2 stores all profile, job and template records in PostgreSQL. Skip artifact, runner and submission steps until those components exist.
+The following paired backup and recovery procedure targets later phases. Phase 3 stores all profile, job, template, board and search records in PostgreSQL. Skip artifact, runner and submission steps until those components exist.
 
 Use PostgreSQL's bundled `pg_dump`/`pg_restore` clients from the same pinned image. The DB service will set `POSTGRES_USER` and `POSTGRES_DB` to its configured local values (password via secret). A consistent personal backup should contain both the database archive and artifact volume; stop app to avoid concurrent writes or wait for current work to finish. Do not back up auth files by default; reauthenticate after restore.
 

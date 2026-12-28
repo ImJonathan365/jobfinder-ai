@@ -61,7 +61,13 @@ class JobSummary(BaseModel):
     source: str
 
 
+class Provenance(BaseModel):
+    source: str
+    source_url: str
+
+
 class JobDetail(JobSummary):
+    listings: list[Provenance]
     description_text: str
     content_revision: int
 

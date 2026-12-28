@@ -38,7 +38,7 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `applications` | Company policy, review, authorized submission, status and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Target directory layout. Phase 2 includes the SPA, backend core, profile and jobs modules, migrations and tests. Only the built-in manual source is available. Feature modules are added in their respective phases.
+Target directory layout. Phase 3 includes the SPA, core, profile, jobs, sources and search modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
 
 ```text
 frontend/src/{api,components,features,pages}/
@@ -91,7 +91,11 @@ sequenceDiagram
 
 A discovery connector accepts a validated board configuration and search context, returns normalized listing records and fetch diagnostics, and optionally verifies availability. A separate submission capability is required; discovery permission never implies submission permission. Prefer documented endpoints or explicitly permitted feeds; respect terms, robots guidance, retention rules, rate limits, and pagination. Use timeouts, bounded concurrency and backoff; stop on access restrictions, sign-in or anti-bot challenges. Do not bypass them.
 
-Desk research verified on 2026-12-27; no credentials, live connector tests, or platform authorization were obtained. "Public" describes documented read access, not an unlimited license to store or reuse data.
+On 2026-12-28 the pilot read the public Greenhouse board once in Compose. No credentials or candidate data were used. Other platforms remain untested. Public GET access does not imply authorization to retain or redistribute content.
+
+The Greenhouse adapter accepts a board token only and uses a fixed HTTPS endpoint. It checks public IPs before connecting, pins the chosen address for that connection, validates the TLS hostname, and rejects redirects. The adapter caps each response at 8 MiB and 5,000 postings, requires JSON and checks the reported total when present. HTTP reads have a six-second socket timeout and a twelve-second elapsed-time check during streaming. Requests are sequential with no immediate retry. A rate limit creates a persistent cooldown using Retry-After or a 15-minute fallback. Access denials, redirects and unexpected content types disable the board.
+
+The worker records the chosen boards and profile revision, then fetches each board outside a DB transaction. It converts description HTML to plain text and checks the location label locally. Prospect forms, unmatched locations and repeated IDs in the response count as filtered. It commits batches of up to 25 records. Cancellation is cooperative between postings and after an in-flight read. Board errors preserve completed work. Presence or absence in this pilot does not independently verify availability. Profile-based assessment and CV generation are deferred.
 
 | Source | Discovery proposal | Submission feasibility |
 | --- | --- | --- |

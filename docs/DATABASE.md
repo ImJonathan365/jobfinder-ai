@@ -4,7 +4,7 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Source configuration, discovery, AI, rendering and applications are deferred.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. AI, rendering and applications are deferred.
 
 The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
 
@@ -31,6 +31,12 @@ erDiagram
     EMPLOYERS ||--o| APPLICATION_POLICIES : opts_in
     APPLICATIONS ||--o{ APPLICATION_EVENTS : records
 ```
+
+## Phase 3 persistence
+
+The Greenhouse board token is the source configuration key. The native post ID identifies a listing within that board. Cross-source matching requires the same canonical URL and an explicit post ID in the job path or `gh_jid`. The job keeps its tracking state and original links. The list shows one row per job and details include every associated listing.
+
+Settings persist the local daily time, enabled switch, timezone and run budget. APScheduler computes future occurrences in memory. A partial unique index permits one queued, running or cancelling search. Each run references the profile revision and snapshots the board IDs, tokens, employer names and timeout. Per-source records store counters and safe error codes. Run totals are computed from these records. The original provider response is not stored.
 
 ## Tables (logical schema)
 

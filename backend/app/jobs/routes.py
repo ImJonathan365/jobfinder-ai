@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-from hashlib import sha256
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -8,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import Database
 from app.jobs.models import Employer, Job, Listing, Source
+from app.jobs.storage import store_listing
 from app.jobs.schemas import (
     Availability, JobDetail, JobImport, JobList, JobSummary, Tracking, TrackingUpdate,
-    canonical_url,
 )
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
@@ -23,7 +21,9 @@ summaries = (
     )
     .select_from(Job)
     .join(Employer, Job.employer_id == Employer.id)
-    .join(Listing, Listing.job_id == Job.id)
+    .join(Listing, Listing.id == select(func.min(Listing.id)).where(
+        Listing.job_id == Job.id,
+    ).correlate(Job).scalar_subquery())
     .join(Source, Listing.source_id == Source.id)
 )
 
@@ -33,7 +33,10 @@ def detail(db: Session, job_id: int) -> JobDetail:
     row = db.execute(query.where(Job.id == job_id)).mappings().first()
     if not row:
         raise HTTPException(404, "Job not found.")
-    return JobDetail.model_validate(row)
+    links = db.execute(select(
+        Source.connector_type.label("source"), Listing.source_url,
+    ).join_from(Listing, Source).where(Listing.job_id == job_id).order_by(Listing.id))
+    return JobDetail.model_validate({**row, "listings": list(links.mappings())})
 
 
 @router.get("")
@@ -41,10 +44,15 @@ def list_jobs(
     db: Database, q: str = Query("", max_length=300),
     employer: str = Query("", max_length=300), location: str = Query("", max_length=300),
     tracking_status: Tracking | None = None, availability: Availability | None = None,
+    source: Literal["manual", "greenhouse"] | None = None,
     sort: Literal["newest", "oldest"] = "newest",
     limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
 ) -> JobList:
     query = summaries
+    if source:
+        query = query.where(Job.id.in_(select(Listing.job_id).join(Source).where(
+            Source.connector_type == source,
+        )))
     if q.strip():
         query = query.where(or_(*(
             column.icontains(q.strip(), autoescape=True)
@@ -69,46 +77,11 @@ def list_jobs(
 
 @router.post("/import", responses={201: {"model": JobDetail}})
 def import_job(body: JobImport, response: Response, db: Database) -> JobDetail:
-    key = canonical_url(body.source_url)
-    digest = sha256(body.model_dump_json(exclude={"source_url"}).encode()).hexdigest()
     with db.begin():
-        # Serialize manual imports before checking for a previously unseen URL.
-        source = db.scalars(select(Source).where(
-            Source.connector_type == "manual", Source.config_key == "manual",
-        ).with_for_update()).one()
-        listing = db.scalar(select(Listing).where(
-            Listing.source_id == source.id, Listing.external_key == key,
-        ))
-        if listing:
-            job = db.get_one(Job, listing.job_id, with_for_update=True)
-            job.last_seen_at = listing.last_seen_at = datetime.now(UTC)
-            if job.content_hash == digest:
-                return detail(db, job.id)
-            job.content_revision += 1
-            employer = db.get_one(Employer, job.employer_id)
-        else:
-            # An unverified name is scoped to this listing until identity is verified.
-            employer = Employer()
-            job = Job()
+        job_id, action = store_listing(db, body)
+        if action == "new":
             response.status_code = 201
-        employer.display_name = body.employer
-        employer.normalized_name = " ".join(body.employer.casefold().split())
-        db.add(employer)
-        db.flush()
-        job.employer_id = employer.id
-        job.title = body.title
-        job.location = body.location
-        job.work_mode = body.work_mode
-        job.description_text = body.description_text
-        job.content_hash = digest
-        db.add(job)
-        db.flush()
-        if not listing:
-            db.add(Listing(
-                source_id=source.id, job_id=job.id, external_key=key,
-                canonical_url=key, source_url=body.source_url,
-            ))
-        return detail(db, job.id)
+        return detail(db, job_id)
 
 
 @router.get("/{job_id}")

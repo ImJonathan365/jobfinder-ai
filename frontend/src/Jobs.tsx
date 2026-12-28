@@ -9,11 +9,14 @@ type Job = {
   tracking_status: string, availability: string, source: string, source_url: string,
   first_seen_at: string, last_seen_at: string,
 }
-type Detail = Job & { description_text: string, content_revision: number }
+type Detail = Job & {
+  description_text: string, content_revision: number,
+  listings: Pick<Job, 'source' | 'source_url'>[],
+}
 type Dirty = { setDirty: (value: boolean) => void }
-const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', sort: 'newest' }
+const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', source: '', sort: 'newest' }
 
-function Original({ job }: { job: Job }) {
+function Original({ job }: { job: Pick<Job, 'source_url'> }) {
   return <a className="link" href={job.source_url} target="_blank" rel="noopener noreferrer">
     Original posting <span aria-hidden="true">↗</span>
   </a>
@@ -96,13 +99,15 @@ function JobDetails({ initial, back }: { initial: Detail, back: () => void }) {
         <p className="subtitle">For your records only. No application is sent.</p>
         {error && <p role="alert">{error}</p>}
         <dl className="my-5 space-y-3 border-y border-line py-5 text-sm">
-          {Object.entries({ Availability: label(job.availability), Source: label(job.source),
+          {Object.entries({ Availability: label(job.availability),
             Imported: localDate(job.first_seen_at), Updated: localDate(job.last_seen_at),
             Revision: job.content_revision }).map(([key, value]) =>
             <div className="flex justify-between gap-2" key={key}><dt className="text-muted">{key}</dt><dd>{value}</dd></div>)}
         </dl>
-        <Original job={job} />
-        <p className="mt-1 text-xs wrap-anywhere text-muted">{job.source_url}</p>
+        {job.listings.map(listing => <div key={listing.source + listing.source_url} className="mt-3">
+          <span className="text-sm">{label(listing.source)} · </span><Original job={listing} />
+          <p className="mt-1 text-xs wrap-anywhere text-muted">{listing.source_url}</p>
+        </div>)}
       </aside>
     </div>
   </>
@@ -163,7 +168,7 @@ export function Jobs({ setDirty }: Dirty) {
     <div className="mb-6 flex items-center justify-between gap-3">
       <div>
         <h1 className="title">Job board</h1>
-        <p className="subtitle">Your manually imported vacancies</p>
+        <p className="subtitle">Imported and discovered vacancies</p>
       </div>
       <button className="primary shrink-0" onClick={() => setView('import')}>
         <span className="text-xl leading-none" aria-hidden="true">+</span> Import job
@@ -176,7 +181,7 @@ export function Jobs({ setDirty }: Dirty) {
         <div className="relative max-w-xs">
           <p className="mb-3 text-xs font-bold tracking-widest text-forest uppercase">Costa Rica</p>
           <h2 className="text-3xl font-semibold tracking-tight">Save your first job</h2>
-          <p className="mt-3 leading-relaxed text-[#385951]">Use Import job to save a posting link and its description, then track your progress here.</p>
+          <p className="mt-3 leading-relaxed text-[#385951]">Paste a posting with Import job or open Discover to search Greenhouse boards.</p>
         </div>
       </section> :
       <section className="panel" aria-busy={loading}>
@@ -191,7 +196,10 @@ export function Jobs({ setDirty }: Dirty) {
           </select>
           <button className="secondary" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Filters'}</button>
         </div>
-        {more && <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        {more && <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          <select aria-label="Source" value={filters.source} onChange={e => change({ source: e.target.value })}>
+            <option value="">All sources</option><Options values={['manual', 'greenhouse']} />
+          </select>
           <input placeholder="Employer" aria-label="Employer" value={filters.employer} onChange={e => change({ employer: e.target.value })} />
           <input placeholder="Location" aria-label="Location" value={filters.location} onChange={e => change({ location: e.target.value })} />
           <select aria-label="Availability" value={filters.availability} onChange={e => change({ availability: e.target.value })}>
@@ -206,7 +214,7 @@ export function Jobs({ setDirty }: Dirty) {
           <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
             <button onClick={() => open(job.id)} className="text-left text-lg font-semibold hover:text-forest hover:underline">{job.title}</button>
             <p className="mt-1 text-sm">{job.employer} · {job.location || 'Location unspecified'}</p>
-            <p className="mt-1 text-xs text-muted">{localDate(job.last_seen_at)} · Availability {job.availability}</p>
+            <p className="mt-1 text-xs text-muted">{label(job.source)} · {localDate(job.last_seen_at)} · Availability {job.availability}</p>
           </div>
           <div className="flex items-center gap-5">
             <span className="status" data-status={job.tracking_status}>{label(job.tracking_status)}</span>

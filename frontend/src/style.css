@@ -123,3 +123,11 @@ input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--color-fore
   @apply bg-[#edf1ef] text-muted;
 }
 .status[data-status="interview"], .status[data-status="applied"] { @apply bg-[#e6eefc] text-[#32567a]; }
+.side.search-tabs { flex-direction: row; }
+.status[data-status="failed"], .status[data-status="partial"], .status[data-status="interrupted"] {
+  @apply bg-[#fff0de] text-[#88481c];
+}
+@media (width < 480px) {
+  nav { overflow-x: auto; }
+  nav button { white-space: nowrap; font-size: .75rem; }
+}

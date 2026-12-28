@@ -2,17 +2,26 @@
 
 A personal, local-first job search assistant for Costa Rica.
 
-**Phase 2 (Profile and manual jobs)** runs locally with React, FastAPI, PostgreSQL and automatic Alembic migrations.
+**Phase 3 (Authorized discovery)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler.
 
 ## Available now
 
 - **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.
+- **Discover** searches selected Greenhouse boards. It shows progress, cancellation, run history, per-board results and daily scheduling. No boards are preconfigured and the schedule starts disabled.
 - **Profile** stores contact details, summary, work experience, education, certifications, skills, projects, languages and preferences. Save each section before switching. Confirm only accurate records. Editing a confirmed fact clears its confirmation. Earlier revisions stay in the local database.
 - **CV templates** saves reviewed LaTeX as text. Open a version to edit a copy or make it active. No template is supplied or selected by default.
 - **System status** checks the application and database on entry and on **Refresh**.
 
+## Find jobs with Greenhouse
+
+1. Open **Discover → Boards**. Add the employer name and public board token from its Greenhouse jobs page. Supply only the token, never a URL, password or API key.
+2. Review the employer's terms, access and retention rules. Only if automated reads and local storage are permitted, confirm the checkbox and select **Check board**. The check tests connectivity. Permission remains your responsibility.
+3. Select **Enable**, then **Start search**. The app requests published listings from the [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html). No profile fields are sent. Use **Cancel search** to stop after the current operation. Completed results remain in **Jobs**.
+4. Review **History** for failures. Under **Jobs → Filters**, choose **Greenhouse** to see discovered listings. The pilot matches explicit Costa Rica locations and worldwide remote labels. It skips ambiguous remote locations, including region-only labels. Check actual eligibility on the original posting.
+5. Optionally open **Schedule**, choose the Costa Rica time, enable daily search and save. The app must be running. A missed occurrence is skipped. You can disable a board without losing previous results.
+
 ## Planned scope
-- Discover jobs manually or on a configurable daily schedule, track progress, cancel runs, and avoid duplicates.
+
 - Review vacancies, source links, availability, and AI-generated fit assessments.
 - Generate, edit, preview, regenerate, and download a truthful CV as LaTeX and PDF.
 - Track applications and optionally submit them through explicitly authorized integrations. Automatic submission is disabled by default and may remain unavailable for particular sources.

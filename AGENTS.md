@@ -24,7 +24,7 @@ Act as the technical lead, software architect, and senior developer of JobFinder
 3. Use clear module boundaries, typed interfaces, input validation, meaningful errors and targeted tests. Prefer existing project conventions.
 4. Verify changed behavior in Docker Compose. Run the relevant tests, migrations, builds, health checks and smoke tests; do not claim success for unexecuted checks.
 5. Update only the affected documentation and dependency lockfiles. Review the diff for unrelated changes, credentials and regressions.
-6. Report implemented behavior, actual test results, unresolved limitations and the next phase in Spanish. Stop for the owner's approval. Suggest an English commit message; do not commit or push unless the owner requests it.
+6. Create local Git commits with English messages for each completed phase after verification and review. Report the commit IDs, implemented behavior, actual test results, unresolved limitations and the next phase in Spanish. Stop for the owner's approval before starting the next phase. The owner handles pushes.
 
 ## Infrastructure
 

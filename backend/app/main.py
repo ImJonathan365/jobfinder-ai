@@ -1,4 +1,5 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -7,14 +8,32 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
+from starlette.concurrency import run_in_threadpool
 
 from app.core.database import ROOT, database_ready, schema_heads
 from app.jobs.routes import router as jobs
 from app.profile.routes import router as profile
+from app.search.routes import router as search
+from app.search.service import SearchManager
+from app.sources.routes import router as sources
 
-app = FastAPI(title="JobFinder AI", docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    manager = SearchManager()
+    app.state.search = manager
+    await run_in_threadpool(manager.start)
+    try:
+        yield
+    finally:
+        await run_in_threadpool(manager.close)
+
+
+app = FastAPI(title="JobFinder AI", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.include_router(profile)
 app.include_router(jobs)
+app.include_router(sources)
+app.include_router(search)
 expected_heads = schema_heads()
 static = ROOT / "static"
 
@@ -60,7 +79,10 @@ async def local_requests(
 
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
-    codes = {400: "invalid_choice", 404: "not_found", 409: "version_conflict"}
+    codes = {400: "invalid_choice", 404: "not_found", 409: "conflict",
+             429: "rate_limited", 503: "unavailable"}
+    if exc.status_code == 409 and request.url.path == "/api/v1/profile":
+        return error(409, "version_conflict", str(exc.detail))
     return error(exc.status_code, codes.get(exc.status_code, "http_error"), str(exc.detail))
 
 

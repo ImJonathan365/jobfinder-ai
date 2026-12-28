@@ -20,6 +20,13 @@ class Source(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     connector_type: Mapped[str]
     config_key: Mapped[str]
+    employer_id: Mapped[int | None] = mapped_column(ForeignKey("employers.id"))
+    enabled: Mapped[bool] = mapped_column(default=False)
+    access_status: Mapped[str] = mapped_column(default="unknown")
+    access_reviewed_at: Mapped[datetime | None]
+    last_success_at: Mapped[datetime | None]
+    retry_after: Mapped[datetime | None]
+    last_error: Mapped[str | None]
 
 
 class Job(Base):

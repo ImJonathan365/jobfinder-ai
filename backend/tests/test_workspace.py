@@ -38,7 +38,10 @@ def posting():
     )
 
 
-@skipUnless(os.environ.get("POSTGRES_DB") == "jobfinder_tests", "Use compose.test.yaml")
+@skipUnless(
+    os.environ.get("POSTGRES_DB") == "jobfinder_tests" and os.environ.get("JOBFINDER_TEST_FIXTURES") == "1",
+    "Use compose.test.yaml",
+)
 class WorkspaceTests(TestCase):
     def test_profile_revisions_and_confirmations(self):
         _, original = call("GET", "/profile")
