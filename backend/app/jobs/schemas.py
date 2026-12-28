@@ -1,0 +1,73 @@
+from datetime import datetime
+from typing import Literal
+from urllib.parse import unquote_plus, urlsplit, urlunsplit
+
+from pydantic import BaseModel, field_validator
+
+from app.core.validation import Input, Link, Name, SourceText
+
+Tracking = Literal[
+    "new", "saved", "in_review", "applied", "interview",
+    "offer", "rejected", "not_interested", "archived",
+]
+Mode = Literal["unknown", "remote", "hybrid", "on_site"]
+Availability = Literal["unknown", "open", "closed"]
+
+
+def canonical_url(value: str) -> str:
+    url = urlsplit(value)
+    parts = []
+    for pair in url.query.split("&"):
+        key = unquote_plus(pair.partition("=")[0]).lower()
+        if pair and not key.startswith("utm_") and key not in {"fbclid", "gclid", "msclkid"}:
+            parts.append(pair)
+    # Preserve path case, listing IDs, repeated parameters and fragment-based routes.
+    return urlunsplit(("https", url.hostname, url.path or "/", "&".join(parts), url.fragment))
+
+
+class JobImport(Input):
+    title: Name
+    employer: Name
+    location: str = ""
+    work_mode: Mode = "unknown"
+    description_text: SourceText
+    source_url: Link
+
+    @field_validator("source_url")
+    @classmethod
+    def listing_link(cls, value: str) -> str:
+        url = urlsplit(canonical_url(value))
+        if (url.path.lower().strip("/") in {"", "jobs", "careers", "vacancies"}
+                and not url.query and not url.fragment):
+            raise ValueError("Provide a direct listing link.")
+        return value
+
+
+class TrackingUpdate(Input):
+    tracking_status: Tracking
+
+
+class JobSummary(BaseModel):
+    id: int
+    title: str
+    employer: str
+    location: str
+    work_mode: Mode
+    tracking_status: Tracking
+    availability: Availability
+    first_seen_at: datetime
+    last_seen_at: datetime
+    source_url: str
+    source: str
+
+
+class JobDetail(JobSummary):
+    description_text: str
+    content_revision: int
+
+
+class JobList(BaseModel):
+    items: list[JobSummary]
+    total: int
+    limit: int
+    offset: int

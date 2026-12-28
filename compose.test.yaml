@@ -1,0 +1,12 @@
+# Use with a separate project name. Keep synthetic records in RAM only.
+services:
+  db:
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: jobfinder_tests
+  app:
+    ports: !reset []
+    environment:
+      POSTGRES_DB: jobfinder_tests

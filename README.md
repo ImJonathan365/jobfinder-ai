@@ -2,11 +2,16 @@
 
 A personal, local-first job search assistant for Costa Rica.
 
-**Phase 1 (Foundation)** provides local service status, FastAPI, PostgreSQL and automatic schema migrations.
+**Phase 2 (Profile and manual jobs)** runs locally with React, FastAPI, PostgreSQL and automatic Alembic migrations.
+
+## Available now
+
+- **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.
+- **Profile** stores contact details, summary, work experience, education, certifications, skills, projects, languages and preferences. Save each section before switching. Confirm only accurate records. Editing a confirmed fact clears its confirmation. Earlier revisions stay in the local database.
+- **CV templates** saves reviewed LaTeX as text. Open a version to edit a copy or make it active. No template is supplied or selected by default.
+- **System status** checks the application and database on entry and on **Refresh**.
 
 ## Planned scope
-
-- Maintain one professional profile and a reusable LaTeX CV template.
 - Discover jobs manually or on a configurable daily schedule, track progress, cancel runs, and avoid duplicates.
 - Review vacancies, source links, availability, and AI-generated fit assessments.
 - Generate, edit, preview, regenerate, and download a truthful CV as LaTeX and PDF.
@@ -38,11 +43,11 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Open [JobFinder AI](http://127.0.0.1:8000) or [localhost](http://localhost:8000). Use Refresh to check application and database health.
+Open [JobFinder AI](http://127.0.0.1:8000) or [localhost](http://localhost:8000). Times use Costa Rica local time. The initial job board is empty. No source access, AI account or TeX installation is needed.
 
 Setup creates a private `.env` and `secrets/db_password` only if missing. Keep them with the database. PostgreSQL reads its initial password during volume initialization. Replacing the file later will break authentication.
 
-Check the running stack without changing your records.
+Check the running stack without changing your records. See [isolated integration tests](docs/DEPLOYMENT.md#isolated-integration-tests) for the full suite.
 
 ```sh
 docker compose exec -T app python -m unittest discover -s tests -p test_foundation.py -v

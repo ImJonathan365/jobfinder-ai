@@ -1,11 +1,15 @@
+from collections.abc import Iterator
+from typing import Annotated
 import os
 from pathlib import Path
 
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from fastapi import Depends
 from sqlalchemy import URL, create_engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import DeclarativeBase, Session
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,3 +48,15 @@ def database_ready(expected: set[str]) -> bool:
             return bool(expected) and set(current) == expected
     except SQLAlchemyError:
         return False
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def session() -> Iterator[Session]:
+    with Session(engine) as db:
+        yield db
+
+
+Database = Annotated[Session, Depends(session)]

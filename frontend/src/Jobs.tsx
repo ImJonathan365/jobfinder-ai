@@ -1,0 +1,219 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, label, localDate, message, modes, request, type Page } from './api'
+import { canLeave, Options, Pagination } from './common'
+import { Landscape } from './Landscape'
+
+const statuses = ['new', 'saved', 'in_review', 'applied', 'interview', 'offer', 'rejected', 'not_interested', 'archived']
+type Job = {
+  id: number, title: string, employer: string, location: string, work_mode: string,
+  tracking_status: string, availability: string, source: string, source_url: string,
+  first_seen_at: string, last_seen_at: string,
+}
+type Detail = Job & { description_text: string, content_revision: number }
+type Dirty = { setDirty: (value: boolean) => void }
+const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', sort: 'newest' }
+
+function Original({ job }: { job: Job }) {
+  return <a className="link" href={job.source_url} target="_blank" rel="noopener noreferrer">
+    Original posting <span aria-hidden="true">↗</span>
+  </a>
+}
+
+function ImportForm({ onSave, cancel, setDirty }: Dirty & {
+  onSave: (job: Detail, created: boolean) => void, cancel: () => void,
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [edited, setEdited] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const data = Object.fromEntries(new FormData(event.currentTarget))
+      const result = await request<Detail>('/jobs/import', 'POST', data)
+      setDirty(false)
+      onSave(result.data, result.status === 201)
+    } catch (err) { setError(message(err)) }
+    finally { setBusy(false) }
+  }
+
+  return <form className="panel mx-auto max-w-3xl" onSubmit={submit}
+    onChange={() => { setEdited(true); setDirty(true) }}>
+    <h1 className="title">Import a job</h1>
+    <p className="subtitle mb-6">Paste the posting details. The link stays local and is never fetched.
+      Importing the same listing updates its details and keeps your tracking status.</p>
+    <fieldset className="fields" disabled={busy}>
+      <label className="field sm:col-span-2">Original posting URL
+        <input name="source_url" type="url" required maxLength={2048} placeholder="https://" />
+        <span className="text-xs text-muted">Use a direct HTTPS link without private tokens.</span>
+      </label>
+      <label className="field">Job title<input name="title" required maxLength={300} /></label>
+      <label className="field">Employer<input name="employer" required maxLength={300} /></label>
+      <label className="field">Location (optional)<input name="location" maxLength={300} /></label>
+      <label className="field">Work mode<select name="work_mode"><Options values={['unknown', ...modes]} /></select></label>
+      <label className="field sm:col-span-2">Job description
+        <textarea name="description_text" required rows={9} maxLength={100000} placeholder="Paste the original text here" />
+      </label>
+    </fieldset>
+    {error && <p role="alert">{error}</p>}
+    <div className="actions">
+      <button type="button" className="secondary" disabled={busy} onClick={() => {
+        if (canLeave(edited)) { setDirty(false); cancel() }
+      }}>Cancel</button>
+      <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save job'}</button>
+    </div>
+  </form>
+}
+
+function JobDetails({ initial, back }: { initial: Detail, back: () => void }) {
+  const [job, setJob] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function track(tracking_status: string) {
+    setBusy(true)
+    setError('')
+    try { setJob(await api<Detail>('/jobs/' + job.id, 'PATCH', { tracking_status })) }
+    catch (err) { setError(message(err)) }
+    finally { setBusy(false) }
+  }
+
+  return <>
+    <button className="link mb-5" onClick={back}>← Back to jobs</button>
+    <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
+      <article className="panel wrap-anywhere">
+        <p className="mb-2 font-semibold text-forest">{job.employer}</p>
+        <h1 className="title">{job.title}</h1>
+        <p className="subtitle">{job.location || 'Location unspecified'} · {label(job.work_mode)} work mode</p>
+        <h2 className="subheading mt-7 mb-4 border-t border-line pt-6">Job description</h2>
+        <p className="leading-7 whitespace-pre-wrap">{job.description_text}</p>
+      </article>
+      <aside className="panel row-start-1 md:col-start-2">
+        <label className="field">Tracking status
+          <select value={job.tracking_status} disabled={busy} onChange={e => track(e.target.value)}>
+            <Options values={statuses} />
+          </select>
+        </label>
+        <p className="subtitle">For your records only. No application is sent.</p>
+        {error && <p role="alert">{error}</p>}
+        <dl className="my-5 space-y-3 border-y border-line py-5 text-sm">
+          {Object.entries({ Availability: label(job.availability), Source: label(job.source),
+            Imported: localDate(job.first_seen_at), Updated: localDate(job.last_seen_at),
+            Revision: job.content_revision }).map(([key, value]) =>
+            <div className="flex justify-between gap-2" key={key}><dt className="text-muted">{key}</dt><dd>{value}</dd></div>)}
+        </dl>
+        <Original job={job} />
+        <p className="mt-1 text-xs wrap-anywhere text-muted">{job.source_url}</p>
+      </aside>
+    </div>
+  </>
+}
+
+export function Jobs({ setDirty }: Dirty) {
+  const [view, setView] = useState<'list' | 'import' | Detail>('list')
+  const [notice, setNotice] = useState('')
+  const [filters, setFilters] = useState(defaults)
+  const [offset, setOffset] = useState(0)
+  const [page, setPage] = useState<Page<Job>>()
+  const [error, setError] = useState('')
+  const [more, setMore] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const filtered = Object.keys(defaults).some(k => k !== 'sort' && filters[k as keyof typeof defaults])
+
+  useEffect(() => {
+    if (view !== 'list') return
+    let active = true
+    setLoading(true)
+    const timer = setTimeout(async () => {
+      const query = new URLSearchParams({ offset: String(offset), limit: '12' })
+      for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value)
+      try {
+        const result = await api<Page<Job>>('/jobs?' + query)
+        if (active) { setPage(result); setError('') }
+      } catch (err) { if (active) setError(message(err)) }
+      finally { if (active) setLoading(false) }
+    }, 200)
+    return () => { active = false; clearTimeout(timer) }
+  }, [filters, offset, view])
+
+  function change(next: Partial<typeof defaults>) {
+    setOffset(0)
+    setFilters({ ...filters, ...next })
+  }
+  async function open(id: number) {
+    try { setView(await api<Detail>('/jobs/' + id)) }
+    catch (err) { setError(message(err)) }
+  }
+  function back() {
+    setView('list')
+    setPage(undefined)
+  }
+
+  if (view === 'import') return <ImportForm setDirty={setDirty} cancel={back}
+    onSave={(job, created) => {
+      change(defaults)
+      setNotice(created ? 'Job imported.' : 'Existing listing updated. Your tracking status was kept.')
+      setView(job)
+    }} />
+  if (view !== 'list') return <>
+    {notice && <p className="notice" role="status">{notice}</p>}
+    <JobDetails initial={view} back={() => { setNotice(''); back() }} />
+  </>
+
+  return <>
+    <div className="mb-6 flex items-center justify-between gap-3">
+      <div>
+        <h1 className="title">Job board</h1>
+        <p className="subtitle">Your manually imported vacancies</p>
+      </div>
+      <button className="primary shrink-0" onClick={() => setView('import')}>
+        <span className="text-xl leading-none" aria-hidden="true">+</span> Import job
+      </button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {page?.total === 0 && !filtered && !offset && !error ?
+      <section className="hero">
+        <Landscape />
+        <div className="relative max-w-xs">
+          <p className="mb-3 text-xs font-bold tracking-widest text-forest uppercase">Costa Rica</p>
+          <h2 className="text-3xl font-semibold tracking-tight">Save your first job</h2>
+          <p className="mt-3 leading-relaxed text-[#385951]">Use Import job to save a posting link and its description, then track your progress here.</p>
+        </div>
+      </section> :
+      <section className="panel" aria-busy={loading}>
+        <div className="grid gap-3 sm:grid-cols-[1fr_10rem_9rem_auto]">
+          <input type="search" aria-label="Search jobs" placeholder="Search title, employer, location or text"
+            value={filters.q} maxLength={300} onChange={e => change({ q: e.target.value })} />
+          <select aria-label="Tracking status" value={filters.tracking_status} onChange={e => change({ tracking_status: e.target.value })}>
+            <option value="">All statuses</option><Options values={statuses} />
+          </select>
+          <select aria-label="Sort by date" value={filters.sort} onChange={e => change({ sort: e.target.value })}>
+            <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+          </select>
+          <button className="secondary" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Filters'}</button>
+        </div>
+        {more && <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <input placeholder="Employer" aria-label="Employer" value={filters.employer} onChange={e => change({ employer: e.target.value })} />
+          <input placeholder="Location" aria-label="Location" value={filters.location} onChange={e => change({ location: e.target.value })} />
+          <select aria-label="Availability" value={filters.availability} onChange={e => change({ availability: e.target.value })}>
+            <option value="">Any availability</option><Options values={['unknown', 'open', 'closed']} />
+          </select>
+        </div>}
+        <div className="my-5 flex justify-between text-sm text-muted" aria-live="polite">
+          {loading ? 'Loading jobs…' : page && page.total + (page.total === 1 ? ' job' : ' jobs')}
+          {filtered && <button className="link" onClick={() => change(defaults)}>Clear filters</button>}
+        </div>
+        {page?.items.map(job => <article className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-5" key={job.id}>
+          <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
+            <button onClick={() => open(job.id)} className="text-left text-lg font-semibold hover:text-forest hover:underline">{job.title}</button>
+            <p className="mt-1 text-sm">{job.employer} · {job.location || 'Location unspecified'}</p>
+            <p className="mt-1 text-xs text-muted">{localDate(job.last_seen_at)} · Availability {job.availability}</p>
+          </div>
+          <div className="flex items-center gap-5">
+            <span className="status" data-status={job.tracking_status}>{label(job.tracking_status)}</span>
+            <Original job={job} />
+          </div>
+        </article>)}
+        {page && <Pagination data={page} change={setOffset} />}
+      </section>}
+  </>
+}

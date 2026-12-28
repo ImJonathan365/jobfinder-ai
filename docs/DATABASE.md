@@ -4,7 +4,11 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-Foundation creates only `alembic_version` at revision `0001_foundation`. Domain tables are planned.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Source configuration, discovery, AI, rendering and applications are deferred.
+
+The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
+
+Manual import serializes writes using the manual source row. The unique key is the normalized URL. Normalization lowercases the host, omits port 443 and removes UTM, gclid, fbclid and msclkid parameters. Paths, fragment routes and other query fields retain their identity. A separate unverified employer record belongs to each manual job so a similar name cannot cause an automatic merge. Reimport updates the last-seen timestamps. A change to title, employer, location, work mode or description advances the content revision. The first original URL is retained.
 
 ```mermaid
 erDiagram

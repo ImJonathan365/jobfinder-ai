@@ -38,7 +38,7 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `applications` | Company policy, review, authorized submission, status and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Target directory layout. Foundation includes the SPA, backend core, migrations and tests.
+Target directory layout. Phase 2 includes the SPA, backend core, profile and jobs modules, migrations and tests. Only the built-in manual source is available. Feature modules are added in their respective phases.
 
 ```text
 frontend/src/{api,components,features,pages}/

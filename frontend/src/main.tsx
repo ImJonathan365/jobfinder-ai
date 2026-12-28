@@ -1,3 +1,7 @@
+import { Jobs } from './Jobs'
+import { Profile } from './Profile'
+import { Templates } from './Templates'
+import { canLeave, useUnsaved } from './common'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { checkHealth, type Health } from './health'
@@ -46,7 +50,7 @@ const localTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Costa_Rica', timeStyle: 'medium',
 })
 
-function App() {
+function Status() {
   const [health, setHealth] = useState<Health>()
   const [checking, setChecking] = useState(true)
 
@@ -61,19 +65,6 @@ function App() {
 
   return (
     <>
-      <header className="border-b border-line bg-white">
-        <div className="page flex h-20 items-center justify-between">
-          <div className="flex items-center gap-3 text-xl font-bold tracking-tight">
-            <span className="grid size-10 place-items-center rounded-xl bg-forest text-white">
-              <Icon name="bag" size={24} />
-            </span>
-            JobFinder AI
-          </div>
-          <span className="flex items-center gap-2 text-sm font-medium text-muted">
-            <Icon name="lock" size={16} /> Local only
-          </span>
-        </div>
-      </header>
       <main className="page py-7 sm:py-12">
         <section className="hero" aria-live="polite">
           <Landscape />
@@ -113,6 +104,48 @@ function App() {
       </main>
     </>
   )
+}
+
+const tabs = ['Jobs', 'Profile', 'CV templates', 'System status'] as const
+type Tab = typeof tabs[number]
+
+function App() {
+  const [tab, setTab] = useState<Tab>('Jobs')
+  const [dirty, setDirty] = useState(false)
+  useUnsaved(dirty)
+  useEffect(() => { document.title = tab + ' | JobFinder AI' }, [tab])
+
+  function navigate(next: Tab) {
+    if (tab === next || !canLeave(dirty)) return
+    setDirty(false)
+    setTab(next)
+    window.scrollTo(0, 0)
+  }
+
+  return <>
+    <header className="border-b border-line bg-white">
+      <div className="page flex flex-wrap items-center justify-between gap-x-8">
+        <div className="flex h-18 items-center gap-3 text-xl font-bold tracking-tight">
+          <span className="grid size-10 place-items-center rounded-xl bg-forest text-white">
+            <Icon name="bag" size={24} />
+          </span>
+          JobFinder AI
+        </div>
+        <nav className="order-last flex w-full justify-between gap-2 md:order-none md:w-auto md:gap-7">
+          {tabs.map(item => <button key={item} aria-current={item === tab ? 'page' : undefined}
+            onClick={() => navigate(item)}>{item}</button>)}
+        </nav>
+        <span className="flex items-center gap-2 text-sm font-medium text-muted">
+          <Icon name="lock" size={16} /> Local only
+        </span>
+      </div>
+    </header>
+    {tab === 'System status' ? <Status /> : <main className="page py-7 sm:py-10">
+      {tab === 'Jobs' && <Jobs setDirty={setDirty} />}
+      {tab === 'Profile' && <Profile dirty={dirty} setDirty={setDirty} />}
+      {tab === 'CV templates' && <Templates dirty={dirty} setDirty={setDirty} />}
+    </main>}
+  </>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

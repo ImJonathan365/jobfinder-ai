@@ -4,7 +4,7 @@
 
 Use Docker Engine 28+ and the Compose plugin on Linux. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required.
 
-Foundation runs only `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. The scheduler, artifact storage, TeX and runner in the target topology below are deferred.
+Phase 2 runs only `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. The scheduler, artifact storage, TeX and runner in the target topology below are deferred.
 
 | Service | Purpose | Host ports | Data |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ The application container can serve SPA and API on the same port; route API and 
 
 Run `sh setup.sh` from the repository root before the first start. The script copies the defaults in `.env.example`, sets `APP_UID` to the non-root Linux user ID and generates a random database password in `secrets/db_password`. Compose mounts the file read-only. The UID must be able to read the file because local [file-backed secrets](https://docs.docker.com/compose/how-tos/use-secrets/) retain host permissions. Keep the directory private (0700) and the files owner-only (0600). When overriding `DB_PASSWORD_FILE`, provide an equivalent private file. Preserve these settings and the password when reusing `pgdata`.
 
-Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header, if present, must match the HTTP origin of that Host. Mutation routes are planned for later phases.
+Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header, if present, must match the HTTP origin of that Host. Mutations require the matching Origin, `Content-Type: application/json`, `X-JobFinder-Request: 1` and a declared body size up to 2 MB. The browser supplies the Origin and Content-Length headers automatically.
 
 - `.env.example` documents non-secret settings and names/paths of secrets. Local `.env` and secret files are ignored by Git. Use Compose file-backed secrets (mount read-only) for database and internal runner credentials; keep them mode-restricted on the host. Use dedicated named volumes. A future deployment-level `AUTO_SUBMIT_ALLOWED` flag defaults to false and must also be true for DB opt-in policies to take effect; never mount `~/.codex` or host project files in the production runner.
 - Run app and runner as non-root users, with minimal capabilities, no privilege escalation, an init process, bounded CPU/memory/PIDs, read-only root filesystem where supported, temporary writable directories, and named writable storage. Preserve PostgreSQL image's expected startup behavior; restrict DB access and do not publish its port.
@@ -75,9 +75,19 @@ If readiness fails, inspect `docker compose ps` and the app logs. Check secret o
 
 **Destructive reset, only after a verified backup and explicit decision:** `docker compose down --volumes --remove-orphans --rmi local` removes project-owned named/anonymous volumes, including profiles, job/application history, generated CVs and Codex login cache. It does not remove external volumes, local secret files, or host backups. Logout/revoke credentials as appropriate before deletion; disk deletion alone may not revoke remote tokens. Do not run this for routine rebuilds.
 
+## Isolated integration tests
+
+After setup, run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database on tmpfs. The write tests check the database name before using synthetic records. The frontend tests and type check run during the image build when frontend inputs change.
+
+```sh
+docker compose -p jobfinder-phase2-test -f compose.yaml -f compose.test.yaml up -d --build --wait
+docker compose -p jobfinder-phase2-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
+docker compose -p jobfinder-phase2-test -f compose.yaml -f compose.test.yaml down
+```
+
 ## PostgreSQL and artifact backups
 
-The following paired backup and recovery procedure targets later phases. Foundation has only PostgreSQL. Skip artifact, runner and submission steps until those components exist.
+The following paired backup and recovery procedure targets later phases. Phase 2 stores all profile, job and template records in PostgreSQL. Skip artifact, runner and submission steps until those components exist.
 
 Use PostgreSQL's bundled `pg_dump`/`pg_restore` clients from the same pinned image. The DB service will set `POSTGRES_USER` and `POSTGRES_DB` to its configured local values (password via secret). A consistent personal backup should contain both the database archive and artifact volume; stop app to avoid concurrent writes or wait for current work to finish. Do not back up auth files by default; reauthenticate after restore.
 

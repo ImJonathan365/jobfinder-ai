@@ -7,7 +7,14 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 | GET | `/health/live` | 200 with `{"status":"ok"}` while the process responds |
 | GET | `/health/ready` | 200 with `{"status":"ready"}` when PostgreSQL answers and its Alembic revisions match the packaged heads. Otherwise 503 with error code `not_ready` |
 
-Domain endpoints under `/api/v1` are planned for subsequent phases.
+Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The following phase 2 operations are available. Other operations in the target contract below are planned.
+
+## Phase 2 usage
+
+- `GET /profile` returns `{version, data}`. Send the complete snapshot back with `PUT /profile` and optionally include `confirm_ids` as an array of record IDs. Preserve IDs for existing facts. New records may omit the ID to receive a UUID. Confirmation timestamps are server-issued. A changed fact requires fresh confirmation. A stale version returns 409. An unchanged submission keeps its version.
+- `GET /profile/templates` lists version summaries and `active_id`. Read the source with `GET /profile/templates/{id}`. For `POST /profile/templates`, supply `name`, `latex_template`, `reviewed: true` and optional `activate: true`. Use `PATCH /profile/templates/{id}/activate` with an empty JSON object to select a saved version.
+- `POST /jobs/import` requires `title`, `employer`, `source_url` and `description_text`. Optional fields are `location` and `work_mode` (unknown, on_site, hybrid, remote). Use a direct HTTPS URL with a public domain name. The server does no DNS resolution or HTTP fetching. First import returns 201. A repeated normalized URL returns 200 with the original link and tracking status preserved. Descriptions and templates accept up to 100,000 characters each.
+- `GET /jobs` supports `q`, `employer`, `location`, `availability`, `tracking_status`, `sort` (newest or oldest by last import), `limit` and `offset`. All listings are manual and initially have unknown availability. `GET /jobs/{id}` adds the description and content revision. `PATCH /jobs/{id}` accepts only `tracking_status` using the [documented states](DATABASE.md#states). It updates local tracking only.
 
 ## Profile and settings
 
