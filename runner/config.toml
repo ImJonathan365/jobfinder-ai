@@ -3,6 +3,14 @@ approval_policy = "never"
 web_search = "disabled"
 cli_auth_credentials_store = "file"
 check_for_update_on_startup = false
+project_doc_max_bytes = 0
+mcp_servers = {}
+
+[apps._default]
+enabled = false
+
+[skills]
+include_instructions = false
 
 [permissions.assessment.filesystem]
 ":minimal" = "read"
@@ -24,6 +32,23 @@ shell_snapshot = false
 view_image = false
 hooks = false
 multi_agent = false
+multi_agent_v2 = false
+apps = false
+plugins = false
+remote_plugin = false
+skill_mcp_dependency_install = false
+browser_use = false
+browser_use_external = false
+computer_use = false
+image_generation = false
+code_mode = false
+code_mode_host = false
+memories = false
+goals = false
+sleep_tool = false
+tool_suggest = false
+request_permissions_tool = false
+workspace_dependencies = false
 
 [analytics]
 enabled = false

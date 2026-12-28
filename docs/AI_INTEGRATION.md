@@ -39,6 +39,29 @@ This failure prevents verification of command isolation. Do not sign in, enable 
 
 The offline backend module accepts only selected fields from confirmed professional records and excludes unearned certifications. It masks common URLs, email addresses and phone numbers in text. This heuristic cannot guarantee removal of personal information. It rejects oversized inputs, unsupported evidence IDs, repeated or absent excerpts, missing evidence for a definite conclusion and unsolicited output fields. It computes the 70/30 rubric locally. No application endpoint invokes this module yet.
 
+## Inference-only experiment
+
+Run this from the repository root after building the probe. Use only the disposable Compose project described above.
+
+```sh
+docker compose -f compose.probe.yaml run --rm -T probe python - < runner/test_inference.py
+```
+
+The real CLI talks to a synthetic Responses server on the container's loopback interface. The server uses a random test credential and returns fixed events, including unsolicited tool calls. It never connects to OpenAI. The tests inspect request bodies, CLI events, results and selected file opens through Linux inotify. Each file watch has a positive control. The server receives the synthetic credential in the authorization header, as intended. The tests check for accidental inclusion in the model input or CLI output.
+
+Findings for CLI 0.180.0 on 2026-12-28
+
+- The original probe already set `features.shell_tool = false`. That flag controls command tools. It does not govern automatic context loading or every other tool. [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference) also documents that user overrides of `unified_exec` are ignored. The experiment disabled web search, apps, plugins, browser access, code mode, subagents, hooks and other integrations. The MCP server list was empty.
+- With the bundled `gpt-5.5` metadata the CLI still offered `apply_patch` and tool search. A test-only local catalog derived from the bundled metadata disabled the shell, patch and tool search capabilities. The remaining advertised function was `message_user.request_user_input`, which returned unavailable in default mode. Catalog fields are version specific. The test does not select a production model.
+- A structured response completed despite namespace creation being denied in the separate sandbox control. The CLI opened bubblewrap during startup. No further opens of that binary were detected after the initial request. The observation establishes that a successful command sandbox was unnecessary for this simulated exchange. It does not rule out attempted namespace creation.
+- Codex automatically included a synthetic marker from `$CODEX_HOME/AGENTS.md` in the request despite `project_doc_max_bytes = 0`. A fixed nonempty `AGENTS.override.md` took precedence, consistent with [global instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md). A deny rule for the command sandbox cannot prevent the parent CLI from loading its own context.
+- A rejected tool call can still produce exit status zero and a valid final object. The runner must reject the entire operation on any tool event. JSONL inspection occurs after CLI processing, so it cannot enforce a preventive boundary by itself.
+- The synthetic requests for command execution, standard input, file and image reads, web search, MCP resources, subagents and patching were rejected. The native shell event returned an empty result. No monitored private marker, shell or test command was opened and no test output file named `executed` was created. An explicit read request for the temporary `auth.json` was rejected. The fake key stayed out of the request body and CLI output.
+
+These are offline regression checks. They do not verify ChatGPT sign-in, account-specific configuration, live model behavior or complete filesystem confinement. The original isolated-command test remains blocked. AI stays disabled in the application. Any change to the isolation design or provider requires owner approval.
+
+**Alternative for owner review.** Keep the existing provider contract and isolated container. Use a narrow Responses API client with [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), no tools or local execution dispatcher, and an explicit input allowlist. Reject any unexpected output before passing it to the local rubric. This would bring the optional API provider forward and require separate billing approval. No such client or account has been configured.
+
 ## Provider contract
 
 Keep typed domain requests/responses independent of Codex:

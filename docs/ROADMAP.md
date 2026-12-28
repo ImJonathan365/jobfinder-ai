@@ -12,6 +12,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Phase 4 in progress (2026-12-28).** The [offline isolation check](AI_INTEGRATION.md#offline-isolation-check) is blocked. Docker denied namespace creation for the bundled bubblewrap. AI remains disabled. All 28 backend tests passed, including seven synthetic assessment tests. Two additional process tests verified timeout and cancellation with a child that ignored termination. The runtime provider, authentication, model checks, evaluation storage and UI are pending.
 
+**Phase 4 follow-up (2026-12-28).** Seven [offline inference tests](AI_INTEGRATION.md#inference-only-experiment) passed with Codex CLI 0.180.0 and a loopback fixture. They reproduce automatic global instruction loading, rejected tool requests and structured responses even while the command sandbox fails. The two process tests passed again. The existing real-data gate remains closed.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |
