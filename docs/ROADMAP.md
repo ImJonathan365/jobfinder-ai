@@ -1,0 +1,32 @@
+# Roadmap
+
+## Delivery strategy
+
+Implement vertical slices in order. Each phase must boot through Docker Compose, have tests and user-visible validation before proceeding. Use practical acceptance criteria rather than a large up-front framework. No code is authorized by this design document.
+
+| Phase | Deliverable | Acceptance criteria |
+| --- | --- | --- |
+| 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |
+| 1. Foundation | Compose, pinned dependencies, SPA shell, FastAPI, DB, Alembic, tests | Fresh stack starts from documented command; healthy app/DB; only loopback port exposed; empty DB migrates and survives down/up; no credentials in repository or logs. |
+| 2. Profile and manual jobs | Profile/editor, preferences, template versions, job import/list/detail | All profile sections persist; changing a fact creates a new revision; manual URL/text import succeeds; duplicate exact listing updates rather than creates; statuses and original links visible. |
+| 3. Authorized discovery | Greenhouse pilot, source registry, progress, schedule and cancel | Test configured public board read with allowed access and synthetic fixtures; Costa Rica/remote filters work; partial provider errors retained; run can cancel; concurrent run rejected; configured daily execution occurs while up; no catch-up after downtime. Add Lever/Ashby only after independent validation. |
+| 4. Codex assessment | Internal runner, provider abstraction, structured output, fit UI | Device-code or another official auth method works inside Docker as permitted; credentials scoped; restrictive tools/FS/network verified with synthetic secret and injection tests; JSON validated; score reproducible; mandatory/desired and unknowns visible; quota/error degrades gracefully; cancellation terminates process tree. If actual sandbox/auth fails, disable AI and resolve before merging real-data feature. |
+| 5. CV workflow | English/Spanish draft, LaTeX template, edit, regenerate, PDF | Two language variants compile from known facts; original template preserved; accented text and selectable PDF order checked; HTML/PDF preview and download work; edited revisions recompile; failure preserves previous good output; malicious source text cannot become executable TeX. |
+| 6. Application tracking and release | Manual applications, activity log, operational cleanup | Open official link, record manual status and notes, display history; restart preserves all records/files; backup and restore verified in fresh stack; destructive reset documented and never automatic. Automatic submission remains off/unavailable. |
+| 7. Source expansion | Costa Rican public portals and other permitted feeds | Per-source permission/terms and retention reviewed; original link and access strategy documented; real authorized read test, duplication and expiry tests; internal-only PIEP competitions excluded from actionable results. Manual import remains the fallback. |
+| 8. Optional automatic submission | Policy UI, deterministic gate, verified authorized adapter | Explicit employer opt-in plus global switch default off; all mandatory/evidence, availability, CV, declarations and authorization gates verified; blocked cases pending review; single reservation; duplicate, crash and ambiguous receipt tests; revocation/kill switch respected before send. No real submission tests unless owner authorizes exact target and mechanism. No release if no authorized adapter exists. |
+| 9. Optional providers | OpenAI or Ollama if justified | Use same contract and tests; verify cost, data handling and output capability separately. No provider added merely to complete the list. |
+
+The first usable MVP is phases 1-6. The owner can manually import public-sector vacancies even before their connectors are verified. Phase 8 is conditional, not a commitment to bypass unsupported portals.
+
+## Testing policy
+
+- Unit: URL normalization, canonical deduplication, profile and job revision invalidation, requirements score, scope/eligibility gate, locale and LaTeX escaping, cancellation and retry logic.
+- Integration: use a real containerized PostgreSQL database, migration from empty/previous schema, mock HTTP responses, failure/rate-limit/expiry semantics, scheduler startup and missed-run behavior, fake AI, PDF compilation with bundled resources.
+- End-to-end: browser builds a profile, starts/cancels a search, reviews a match, edits/previews/downloads CV and records a manual application. Restart and restore; verify only expected network bindings.
+- Provider smoke: use synthetic profile/posting with explicitly enabled AI; test schema, isolation, timeouts, and child termination. Check actual supported flags and version. No personal information sent merely for a test.
+- Submission: sandbox or mocked adapter first, ensure all gates fail closed and uncertain sends are not retried. Use no live application submission by default.
+
+## Done means
+
+A feature is complete only if it works in the Compose environment, has a focused automated test (or documented reproducible manual verification where an external dependency prevents automation), has meaningful error handling and updated documentation, and has no unresolved critical defect. Record what was actually tested and what remains unverified. Keep schema migrations and lockfiles committed; do not silently change a major design decision. Communicate implementation progress and decisions to the owner in Spanish.

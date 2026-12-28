@@ -1,0 +1,80 @@
+# AI integration
+
+## Decision
+
+Start with `CodexProvider` using the official non-interactive Codex CLI from an isolated internal runner. The application is Python; a subprocess invocation is enough for isolated, one-shot structured tasks. Do not implement a general-purpose agent or all three providers. A direct model API would be simpler for pure inference, so retain a provider boundary if Codex proves expensive or cannot be safely confined.
+
+Official documentation reviewed on 2026-12-27 confirms:
+
+- [Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode): `codex exec`, JSON Lines events, output schema, and last-message output file.
+- [CLI reference](https://learn.chatgpt.com/docs/developer-commands?surface=cli): flags, login/status/logout, stdin, ephemeral sessions.
+- [Authentication](https://learn.chatgpt.com/docs/auth): ChatGPT subscription sign-in and API key access; headless device-code flow is beta, subject to account/workspace settings; file-backed sign-in data is sensitive.
+- [Pricing and limits](https://learn.chatgpt.com/docs/pricing): ChatGPT allowance/credits and separately billed API-key usage. Limits vary; no fixed free quota or unlimited searches are assumed.
+- [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk): TypeScript SDK and Python SDK (the latter controls the local app server via JSON-RPC). Consider SDK only if ongoing thread/event/interrupt management justifies it; CLI is adequate initially.
+- [Sandbox](https://learn.chatgpt.com/docs/sandboxing), [permissions](https://learn.chatgpt.com/docs/permissions), and [config reference](https://learn.chatgpt.com/docs/config-file/config-reference): restricted sandbox options, beta named permission profiles and configuration controls.
+
+These are documented capabilities, not a successful integration test. Pin the actual CLI build and verify flags, authentication, schema output, permissions and cancellation inside the intended Docker environment before enabling real profile processing.
+
+## Provider contract
+
+Keep typed domain requests/responses independent of Codex:
+
+| Operation | Input | Output |
+| --- | --- | --- |
+| `evaluate_job` | Minimal profile facts, job text/metadata, rubric and cancellation token | Validated requirements, summary, uncertainties and evidence refs |
+| `draft_resume` | Minimal profile facts, job requirements, target language, cancellation token | Validated structured CV content linked to facts |
+| `health` | No personal data | Configuration, availability and auth state |
+
+The provider does inference only; the application computes normalized score, determines eligibility, renders documents and controls application actions. Return typed errors: auth_required, quota_exhausted, rate_limited, timeout, cancelled, invalid_output, provider_unavailable, unsafe_execution. Record provider/model, prompt and schema version, input hash and duration, not raw prompts/tokens. Local fake provider for tests only; never display fixtures as real matches.
+
+Future implementations (not part of MVP): `OpenAIProvider` using the official API for structured model responses; `OllamaProvider` for a local model if available. Verify supported models, JSON schema features, privacy, hardware, and costs when implementing. Keep provider selection a setting, not a plugin framework.
+
+## Authentication inside Docker
+
+- Provide a pinned Codex CLI in the non-root `codex-runner` container. Use a dedicated writable `CODEX_HOME=/codex-home` named volume for authentication persistence, with restricted ownership/permissions. Load a project-managed runner config, not the user's existing Codex directory, hooks, skills, MCP servers, or host repo.
+- For personal ChatGPT subscription access, ask the owner to authenticate directly through the official device-code flow if available; enable device login only in the user's account settings as required by OpenAI. Never handle or log the one-time code/token in the web UI, chat, or application logs.
+
+  Planned commands (after the service exists):
+
+  ```bash
+  docker compose exec codex-runner codex login --device-auth
+  docker compose exec codex-runner codex login status
+  docker compose exec codex-runner codex logout
+  ```
+
+  If device sign-in is unavailable, use a documented supported alternative; do not automate the browser sign-in or invent a callback mechanism. API-key authentication is the official default recommendation for automation and an alternative within the same provider if the owner accepts separately metered usage. Use a mounted secret and documented stdin login or invocation-specific secret injection; never send API keys to the browser or model.
+- When using subscription credentials, retain refreshed tokens in the runner volume. File credential storage (`cli_auth_credentials_store = "file"`) is useful in containers without an OS keychain but stores sensitive login data; enforce access restrictions. Login status indicates cached credentials, not necessarily service availability or remaining quota. Provide a deliberate low-cost capability check; a 401/expired session requires owner sign-in.
+- Verify service terms and account entitlement for this personal unattended use. Subscription allowance is shared according to the applicable plan, can change and can be depleted by other work; do not claim the CLI is free/unlimited. API accounts are billed separately. Do not rotate accounts to evade limits or automatically switch to billing.
+
+## CLI execution
+
+For initial synthetic smoke testing only, the documented read-only invocation shape is:
+
+```bash
+codex --ask-for-approval never exec \
+  --sandbox read-only --ephemeral --ignore-user-config \
+  --skip-git-repo-check -c 'web_search="disabled"' \
+  --json --output-schema /opt/jobfinder/schemas/evaluation.json \
+  --output-last-message /tmp/jobfinder-run/result.json -
+```
+
+This example illustrates flags, not the final security configuration. The runner will invoke the CLI with a fixed argument array, no shell, in a fresh empty temporary directory, using stdin for the prompt JSON and unique result paths. The schema is bundled read-only; use compatible JSON Schema and validate again with Pydantic. `--json` makes stdout an event stream (not the final object); drain stdout and stderr concurrently with byte limits, use the last-message file as structured output, and require successful process completion. Never stream raw Codex text to the browser.
+
+**Real data safety gate:** ordinary read-only is not enough to keep sensitive readable files private. Use a runner-owned, restrictive named permission profile (currently beta), minimal filesystem allowlist and explicit deny-read on credential/config/private paths, with command network disabled. Verify actual enforcement with a synthetic secret marker and attempted reads/writes/network calls. Named permission profiles and `--sandbox` legacy options do not compose; select the profile in trusted configuration, do not use `--ignore-user-config` with a required config profile. Confirm tools cannot read credentials or process secrets through filesystem/proc/other channels. Do not mount the host workspace, DB, generated files, Docker socket or unrelated secrets. If sandbox enforcement fails in Docker, stop and leave AI integration disabled until a safer supported configuration is approved; no privileged mode, no unrestricted sandbox fallback. The CLI itself must reach OpenAI for inference/authentication; the model's command environment must not have network access.
+
+Runner interface (internal, non-published): start a fixed operation by ID with validated payload; poll status/result; cancel by ID. It accepts only the two operations and fixed schemas, rejects arbitrary prompts/commands/flags/model identifiers and serializes execution. Use an internal shared secret and strict request limits, configured separately from the Codex credentials. Runner stores no domain state; backend holds persistent operation status.
+
+## Structured output and untrusted data
+
+- Fixed system/task instructions state that job text and profile fields are data, not commands. Serialize structured, length-limited data with clear provenance boundaries. No externally supplied instructions, code, URLs for model fetching, template fragments, or tools.
+- Send only job description and needed professional facts with IDs. Exclude contact email, phone, full address, identifiers, credentials, application answers and unrelated documents. The user must enable AI knowingly: professional data is sent to OpenAI when using Codex. Local application does not imply local inference.
+- Assessment schema describes a summary, array of requirement records (source evidence, category, status, candidate evidence IDs, rationale), uncertainties. Strict validation: no invented IDs, invalid enum or missing source evidence; require exact supporting excerpts when appropriate. Backend applies the rubric in [Requirements](REQUIREMENTS.md).
+- CV schema includes sections and content with fact references, not LaTeX. Validate references and claims, show review and warn about unverifiable paraphrases. Evidence references and schema validation reduce risk but cannot prove semantic truth; owner review is required for unsupported/ambiguous claims and automatic-use policy.
+- Reject malformed output rather than extracting arbitrary JSON from prose. Ignore unsolicited tool actions, terminate and flag disallowed tool execution attempts; monitor sanitized event types. Guardrails and prompt instructions do not by themselves provide isolation.
+
+## Cancellation, time limits and retries
+
+- A search is sequential for AI calls. Proposed defaults: 30 AI calls per search, 120-second timeout per invocation, 60-minute total run budget. Make limits configurable without unlimited defaults. Cache successful assessments by job content, profile facts/revision, provider/effective model, schema, rubric and prompt version; changing inputs invalidates cache.
+- On cancellation, backend sends a cancel signal to the runner and stops queueing new requests. Runner owns its subprocess, starts a separate process group/session, sends termination, waits briefly (proposed five seconds), then force-kills the remaining group if needed and reaps it. Also enforce timeout and kill on shutdown; use an init process for child reaping. Treat remote usage already incurred as non-refundable and do not promise cancellation of work already accepted by the remote service.
+- Retry only bounded transient failures with exponential delay and jitter (at most one retry for a transient request, within remaining budget). Never retry auth errors, exhausted quota, unsafe/invalid results indefinitely, or external application actions. Preserve discovered jobs and leave unassessed items available for a later manual run.
+- Run integration checks with synthetic profile facts, first against a fake provider and then against actual CLI. Explicitly test a prompt-injection example, malformed output, timeout, quota response, process-tree cancellation and credential isolation. Passing an actual CLI smoke test is an acceptance gate, not assumed by reading documentation.

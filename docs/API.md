@@ -1,0 +1,116 @@
+# REST API
+
+Proposed contract, not implemented. Base path: `/api/v1`. JSON UTF-8 and English field names; original descriptions and generated CV text may be multilingual. FastAPI OpenAPI documentation will be available locally. No user authentication; restrict Host/Origin, same-origin mutations (see Deployment), and never expose the app outside loopback.
+
+## Profile and settings
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/profile` | Current profile and version |
+| PUT | `/profile` | Validate full profile; create immutable revision, require current version |
+| GET | `/profile/templates` | Template versions and active template |
+| POST | `/profile/templates` | Save owner-reviewed template revision; optionally make current |
+| GET | `/profile/templates/{id}` | Read a template |
+| PATCH | `/profile/templates/{id}/activate` | Select a reviewed revision |
+| GET | `/settings` | Schedule, AI, limits, global auto-submit flag; no secrets |
+| PATCH | `/settings` | Update validated settings and reschedule future cron |
+| GET | `/ai/status` | Provider, configuration/auth state, recent redacted errors |
+| POST | `/ai/check` | Explicit small connectivity/structured-output check, consumes usage |
+
+## Sources and employers
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/sources` | Connectors/configurations, access state, capabilities, last result |
+| POST | `/sources` | Create configuration for a supported connector |
+| PATCH | `/sources/{id}` | Edit config or enable/disable; enabling requires verified allowed access |
+| POST | `/sources/{id}/check` | Check permitted access and configuration without enabling automatically |
+| GET / POST | `/employers` | List or create employer registry entries |
+| PATCH | `/employers/{id}` | Edit employer metadata/aliases |
+| GET / PUT | `/employers/{id}/application-policy` | Future: read or explicitly confirm/revoke opt-in and policy scope; invalid if unsupported |
+
+Prefer disabling historical sources to deleting them. A check must not bypass platform restrictions or imply that terms/authorization were verified solely by a successful request.
+
+## Search and vacancies
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/search-runs` | Start manual search, 202 with run ID; 409 if active |
+| GET | `/search-runs` | Paginated recent run history |
+| GET | `/search-runs/{id}` | Status, phase, counts, per-source diagnostics, timestamps |
+| POST | `/search-runs/{id}/cancel` | 202 cancellation requested; repeated request safe, terminal state unchanged |
+| GET | `/jobs` | Paginated results; filters for employer, text, location, score, availability, tracking state, source; sort score/date |
+| POST | `/jobs/import` | Import user-pasted real job description and original URL; validate/deduplicate |
+| GET | `/jobs/{id}` | Details, provenance, latest assessment, availability and applications |
+| PATCH | `/jobs/{id}` | Change local tracking status; not a remote action |
+| POST | `/jobs/{id}/verify` | Check current source availability where permitted |
+| POST | `/jobs/{id}/merge` | Owner-confirmed merge of duplicate canonical jobs; refuse conflicting submission records |
+| POST | `/jobs/{id}/evaluations` | Start/re-run assessment (202), current profile and vacancy |
+| GET | `/jobs/{id}/evaluations` | Evaluation history |
+| GET | `/evaluations/{id}` | Status, score, requirement evidence, uncertainties; score null until success |
+| POST | `/evaluations/{id}/cancel` | Request cooperative cancellation of a standalone evaluation |
+
+Example run response:
+
+```json
+{
+  "id": "f02f29a2-1bb4-42ce-918e-7352cf80267d",
+  "trigger": "manual",
+  "status": "running",
+  "phase": "evaluating",
+  "counts": {
+    "sources_total": 2,
+    "sources_finished": 2,
+    "discovered": 34,
+    "new": 12,
+    "updated": 5,
+    "evaluated": 6,
+    "failed": 1
+  },
+  "cancel_requested": false,
+  "source_results": [
+    {"source_id": 1, "status": "succeeded"},
+    {"source_id": 2, "status": "partial"}
+  ]
+}
+```
+
+The example is illustrative, not a real discovery. Counts are cumulative; sources may not expose a total vacancy count. Poll the specific run while active and stop at a terminal state. Source failures or quota exhaustion are reported explicitly.
+
+## CVs
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/jobs/{id}/resumes` | Generate CV content and render; request `language: en/es` and optional template ID; 202 |
+| GET | `/jobs/{id}/resumes` | Resume history |
+| GET | `/resumes/{id}` | Content, revision references, state, warnings and artifact availability |
+| POST | `/resumes/{id}/revisions` | Save edited structured content and render as a new revision; 202 |
+| POST | `/resumes/{id}/regenerate` | Request a fresh AI draft and render, explicitly using current or original profile/template; 202 |
+| POST | `/resumes/{id}/cancel` | Cancel pending/running generation |
+| POST | `/resumes/{id}/approve` | Owner confirms successful revision for application use |
+| GET | `/resumes/{id}/pdf` | Inline PDF for browser preview; optional `?download=true` attachment |
+| GET | `/resumes/{id}/tex` | Download compiled revision's LaTeX source |
+
+PDF responses use `application/pdf` and safe `Content-Disposition`; TeX downloads use a safe filename. No artifact route accepts a filesystem path. Missing/failed artifact returns 404 or 409, not an empty PDF. Browser preview uses native PDF display and offers download fallback. The editor modifies structured content; template edits are separate and deliberate.
+
+## Applications
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/applications` | List application status/history summary |
+| GET | `/jobs/{id}/application` | Existing application and review reasons, if any |
+| PUT | `/jobs/{id}/application` | Create/update manual tracking or pending review, notes, selected resume; never remotely submits |
+| GET | `/applications/{id}/events` | Append-only action and outcome history |
+| POST | `/applications/{id}/review` | Future: confirm specific questions/declarations or update review issues |
+| POST | `/applications/{id}/submit` | Future, only for a verified authorized adapter; reserve and run submission gate, otherwise 409; no AI-driven submission |
+| POST | `/applications/{id}/reconcile` | Future: owner records verified remote outcome for uncertain attempt |
+
+MVP contains manual tracking and original application links. Future automated processing calls the same application domain gate, with no privileged shortcut. An accepted request is not proof of remote submission; status/events are authoritative.
+
+## Shared behavior
+
+- Successful reads/updates: 200; create: 201; asynchronous operation accepted: 202. Non-search evaluation and CV generation use the same bounded background manager, persisted record status, and polling; return 409 if the operation is incompatible with active work.
+- Lists: `limit` default 25 and max 100, `offset` default 0, stable sort plus ID tie-breaker, `{items, total, limit, offset}`.
+- Errors: 400 for invalid domain choices, 404 unknown resource, 409 active run/version conflict/unsupported or not-ready operation, 422 schema validation, 503 temporarily unavailable dependency. Redact raw provider error details. Error envelope: `{"error":{"code":"...","message":"...","details":{}}}` (normalize FastAPI validation errors).
+- Health: `GET /health/live` (process), `GET /health/ready` (DB and schema ready, no external AI call). AI provider/source availability is reported separately; outage does not make the app unusable.
+- Use JSON content types and strict DTO validation; state-changing routes never use GET. Host/Origin and request-header checks on mutations, including POST imports. API does not expose credentials, external arbitrary URL fetch, arbitrary shell or raw model output.

@@ -1,0 +1,138 @@
+# Architecture
+
+## Decisions
+
+- Use one FastAPI application for domain logic and one PostgreSQL database. Keep modules in one deployable codebase; do not introduce microservices, Redis, Celery, Kubernetes, or event brokers.
+- Build the React SPA with Vite in a Docker build stage and serve it from FastAPI (same origin). Use Vite's proxy only in an optional development override.
+- Run a single Uvicorn worker in normal use. Start APScheduler and a bounded background task manager in the FastAPI lifespan; use ordinary REST polling for progress, not WebSockets or a distributed queue.
+- Use an internal, narrowly scoped Codex runner container because Codex is an agent with credentials and command execution capabilities. It is an infrastructure adapter, not a separate business service. No database, CV files, or host workspace mounts in the runner.
+- Use synchronous SQLAlchemy 2.x sessions scoped to a request or short background operation. Run blocking I/O off the event loop. Commit per batch/item; never hold a DB transaction across a network or AI call.
+
+## Components
+
+```mermaid
+flowchart LR
+    B["Browser: React SPA"] -->|"HTTP loopback only"| A["FastAPI: modular monolith"]
+    S["APScheduler + task manager"] --> A
+    A --> P["PostgreSQL"]
+    A --> F["Authorized source connectors"]
+    F --> E["Public job boards / permitted feeds"]
+    A --> C["CodexProvider"]
+    C --> R["Isolated Codex runner"]
+    R --> O["OpenAI / Codex"]
+    A --> T["Jinja2 + Tectonic"]
+    T --> V["Generated files volume"]
+    A -.-> X["Authorized submission adapter (future)"]
+```
+
+The backend owns all state and decisions; neither the runner nor an LLM owns search, file, application, or database access.
+
+| Module | Responsibility |
+| --- | --- |
+| `profile` | Singleton profile, preferences, verified facts, template and revisions |
+| `sources` | Connector registration, employer/board settings, discovery, normalized postings, availability checks |
+| `jobs` | Deduplication, listing provenance, ranking/filtering, job tracking |
+| `search` | Manual/scheduled runs, cancellation, progress and bounded execution |
+| `ai` | Provider contract, validated assessments and CV content drafts |
+| `resumes` | Versioned CV content, template rendering, PDF generation, preview and download |
+| `applications` | Company policy, review, authorized submission, status and append-only history |
+| `core` | Config, DB/session, lifecycle, logging, shared errors |
+
+Proposed directory layout (not created yet):
+
+```text
+frontend/src/{api,components,features,pages}/
+backend/app/{core,profile,sources,jobs,search,ai,resumes,applications}/
+backend/alembic/
+backend/tests/
+runner/                 # Small internal Codex adapter
+templates/              # Default trusted LaTeX template, no personal data
+docs/
+compose.yaml
+.env.example
+```
+
+Each feature owns its routes, domain/service logic, schemas, and persistence models where useful. Shared DB infrastructure and dependency injection are sufficient; do not add generic repository layers for simple CRUD.
+
+## Search workflow
+
+```mermaid
+sequenceDiagram
+    participant U as User / Scheduler
+    participant A as FastAPI
+    participant W as Background task manager
+    participant C as Source connectors
+    participant D as PostgreSQL
+    participant I as AI runner
+    U->>A: Start search
+    A->>D: Create queued run (unique active run)
+    A->>W: Schedule work
+    A-->>U: Return run ID
+    W->>C: Fetch permitted pages / boards
+    C-->>W: Postings and per-source results
+    W->>D: Normalize, filter, upsert listings
+    loop Newly found or outdated assessments, within budget
+        W->>I: Minimal profile facts + job description
+        I-->>W: Structured response
+        W->>D: Validate and persist assessment + progress
+    end
+    U->>A: Poll run status or request cancellation
+    A->>W: Set cancellation flag
+    W->>D: Final state and retained results
+```
+
+- Save the profile version, source configuration snapshot, time budget and counts for each run. Filter Costa Rica locations, including remote work explicitly available to residents; unfamiliar eligibility stays unknown rather than assumed.
+- APScheduler 3.x uses `MemoryJobStore`, one cron job in `America/Costa_Rica`, `coalesce=True`, `max_instances=1`, and a short finite misfire grace (proposed 30 seconds). Persist settings, not scheduled occurrences. Recreate the *next future occurrence* on startup or settings change; never enqueue missed daily runs. Skip the scheduled run if a manual run is active.
+- Use a shared active-run guard plus a DB partial unique index. Poll every 2 seconds while active; show phase, per-source progress, discovered/new/updated/analyzed/failed counts; do not invent a percentage when the denominator is unknown.
+- Cancellation is cooperative between items, plus timeouts/cancellation for HTTP and AI processes. Retain completed work; no new work after cancellation. On shutdown, stop scheduling, cancel active work; on startup mark abandoned queued/running/cancelling records interrupted instead of replaying them.
+- Source or AI failures are isolated. Keep discovered jobs even without AI. A source error never means its entire catalog closed. An interrupted or timed-out run can be started again manually.
+
+## Connector strategy and feasibility
+
+A discovery connector accepts a validated board configuration and search context, returns normalized listing records and fetch diagnostics, and optionally verifies availability. A separate submission capability is required; discovery permission never implies submission permission. Prefer documented endpoints or explicitly permitted feeds; respect terms, robots guidance, retention rules, rate limits, and pagination. Use timeouts, bounded concurrency and backoff; stop on access restrictions, sign-in or anti-bot challenges. Do not bypass them.
+
+Desk research verified on 2026-12-27; no credentials, live connector tests, or platform authorization were obtained. "Public" describes documented read access, not an unlimited license to store or reuse data.
+
+| Source | Discovery proposal | Submission feasibility |
+| --- | --- | --- |
+| [Greenhouse](https://docs.greenhouse.io/job-board.html) | First implementation: public Job Board GET endpoints by employer board token. | POST requires board API credentials; hosted application link only unless employer explicitly authorizes integration. |
+| [Lever](https://github.com/lever/postings-api) | Public Postings API by employer site slug; global/EU endpoint as configured. | Application create requires an API key and rate-limit handling; hosted form is default. |
+| [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) | Public published-job endpoint by board name. | [Application submit](https://developers.ashbyhq.com/reference/applicationformsubmit) requires `candidatesWrite`; employer authorization needed. |
+| [Indeed](https://docs.indeed.com/legal-terms/developer-agreement) | No general job-seeker search API confirmed; partner access is purpose-specific. Disabled pending allowed integration. | Manual link; no automation promised. |
+| [Computrabajo Costa Rica](https://cr.computrabajo.com/avisolegal/) | Public portal exists; automated access/API permission not verified (legal-page access presented a robot check during research). Manual import only pending permission. | Manual link only. |
+| [ANE](https://www.ane.cr/) / [Brete](https://www.brete.cr/) | Official employment portal; ANE-to-Brete transition noted. No documented public discovery API verified. Treat as one source family; verify current official entry point and access terms. | Manual portal flow. |
+| [Dirección General de Servicio Civil](https://www.dgsc.go.cr/ingreso.html) / [vacancy portal](https://vacantes.dgsc.go.cr/) | Official listings and announcements; audit allowed feed/page access first. No verified public API. | Manual flow until an authorized mechanism and eligibility rules are established. |
+| [PIEP](https://piep.dgsc.go.cr/PuestosVacantes) | Official public vacancy information; internal promotion and other non-open vacancies may appear. Only confirmed external competitions are actionable; unknowns require review. No verified public API. | Manual portal flow. |
+| [Google Jobs](https://developers.google.com/search/docs/appearance/structured-data/job-posting) | Google Search documentation explains publisher markup, not a general Google Jobs retrieval API. The [Indexing API](https://developers.google.com/search/apis/indexing-api/v3/using-api) is for site owners, not job search. Require a licensed/authorized search mechanism before enabling. | Follow employer link; no Google submission connector. |
+| Employer / public institution portals | Maintain a user-selected registry of board IDs and official URLs. Add adapters only after reviewing their published API or other explicit permissions. No generic arbitrary crawler. | Source-specific review and authorization. |
+
+Start with manual import (user-provided URL and job text) plus a Greenhouse pilot using configured boards with permitted access. The board APIs are employer-scoped, not a comprehensive Costa Rican search index; the selected registry determines search coverage. Add Lever and Ashby independently. Public-service sources are important for Costa Rica but are not prerequisites to the first usable release. A manual link remains valuable even without an integration. Do not infer employer links, jobs, or openings using AI.
+
+Normalize source ID, URLs, employer, title, location/remote eligibility, original description, explicit requirements, published/closing dates when available, and fetch timestamps. Store provenance. Verify links with bounded, safe requests only where allowed. A successful HTTP status alone does not prove that a vacancy is open; 403/429/timeouts mean unknown, not closed. Confirm closure from authoritative endpoint/explicit expired text or passed deadline, or a complete successful board refresh that authoritatively establishes removal. See [Database](DATABASE.md) for deduplication.
+
+## CV and application workflow
+
+```mermaid
+flowchart TD
+    J["Selected vacancy + saved profile revision"] --> A["Validated AI draft"]
+    A --> T["User review / edit structured CV"]
+    T --> L["Jinja2 escaped LaTeX"]
+    L --> P["Tectonic PDF"]
+    P --> V["Browser preview / download"]
+    V --> M["Open official link; record manual status"]
+    V --> G{"Future: all auto-submit gates pass?"}
+    G -->|No| Q["Pending review"]
+    G -->|Yes| S["Authorized connector only"]
+    S --> H["Record confirmed or uncertain outcome"]
+```
+
+Use a simple text-first default template. AI outputs structured content referring to profile facts, not TeX, executable commands, or application actions. User may edit the structured draft and owner-controlled template; render each revision with a fixed Jinja environment, LaTeX escaping, and Tectonic restrictions. Only owner-authored/reviewed templates are trusted; never compile TeX from job descriptions or AI. Preview and download original PDF bytes. Re-render after edits; retain the last successful revision on failure.
+
+Automatic submission is a later extension and opt-in. After a manual or scheduled discovery/assessment run, the backend can identify opted-in employers and prepare a candidate CV for jobs meeting the configured threshold. Only the separate deterministic application service may submit after rechecking every gate, including approved CV content and declarations; otherwise it creates a pending-review record. This is not a Codex tool call, and cancelling a run prevents any further automatic submissions originating from it. See [Requirements](REQUIREMENTS.md) for the mandatory gate and [Roadmap](ROADMAP.md) for the release boundary.
+
+## References
+
+- [APScheduler 3.x user guide](https://apscheduler.readthedocs.io/en/3.x/userguide.html)
+- [SQLAlchemy 2.x session basics](https://docs.sqlalchemy.org/en/20/orm/session_basics.html)
+- [FastAPI lifespan guide](https://fastapi.tiangolo.com/advanced/lifespan/)
+- [Vite build guide](https://vite.dev/guide/) and [Tailwind CSS Vite integration](https://tailwindcss.com/docs/installation/using-vite)
