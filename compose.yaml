@@ -1,0 +1,56 @@
+x-database: &database
+  POSTGRES_USER: ${POSTGRES_USER:-jobfinder}
+  POSTGRES_DB: ${POSTGRES_DB:-jobfinder}
+  POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+
+services:
+  db:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment: *database
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *database
+    secrets: [db_password]
+    networks: [default, database]
+    ports: ["127.0.0.1:8000:8000"]
+    user: "${APP_UID:-1000}:1000"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=64m,noexec,nosuid"]
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 128
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 10s
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  pgdata:
+
+secrets:
+  db_password:
+    file: ${DB_PASSWORD_FILE:-./secrets/db_password}

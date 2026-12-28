@@ -2,12 +2,14 @@
 
 ## Compose topology
 
-The final application uses Docker Compose only. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required. Require a supported Docker Engine (prefer 28+ for loopback publishing isolation) and Compose v2. Exact compatible image tags, package versions and lockfiles will be chosen and recorded during implementation, not guessed in this design.
+Use Docker Engine 28+ and the Compose plugin on Linux. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required.
+
+Foundation runs only `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. The scheduler, artifact storage, TeX and runner in the target topology below are deferred.
 
 | Service | Purpose | Host ports | Data |
 | --- | --- | --- | --- |
 | `app` | FastAPI, React static build, APScheduler, Tectonic | `127.0.0.1:8000:8000` only | `artifacts:/data/artifacts`; DB credential secret |
-| `db` | PostgreSQL (proposed supported 17.x major) | None | `pgdata:/var/lib/postgresql/data` (17.x image); DB credential secret |
+| `db` | PostgreSQL 17 | None | `pgdata:/var/lib/postgresql/data`; DB credential secret |
 | `codex-runner` | Minimal internal operation runner + pinned official Codex CLI | None | `codex-home:/codex-home`; runner authentication secret |
 
 Build the frontend in a Node build stage; copy only compiled assets into a slim Python/Debian runtime alongside pinned Python dependencies and Tectonic. Use a separate lean runner image. Pre-cache the chosen Tectonic support bundle and verify offline rendering. Use official PostgreSQL image and pinned major/patch tags (review changes before upgrading); a new major may change storage paths and needs a migration/restore plan.
@@ -17,6 +19,10 @@ Use separate private bridge networks for app/db and app/runner. DB is not connec
 The application container can serve SPA and API on the same port; route API and artifacts before SPA fallback. Inside the container Uvicorn listens on 0.0.0.0; publish only on host IPv4 loopback. No host networking, implicit all-interface ports or public reverse proxy.
 
 ## Configuration and security
+
+Run `sh setup.sh` from the repository root before the first start. The script copies the defaults in `.env.example`, sets `APP_UID` to the non-root Linux user ID and generates a random database password in `secrets/db_password`. Compose mounts the file read-only. The UID must be able to read the file because local [file-backed secrets](https://docs.docker.com/compose/how-tos/use-secrets/) retain host permissions. Keep the directory private (0700) and the files owner-only (0600). When overriding `DB_PASSWORD_FILE`, provide an equivalent private file. Preserve these settings and the password when reusing `pgdata`.
+
+Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header, if present, must match the HTTP origin of that Host. Mutation routes are planned for later phases.
 
 - `.env.example` documents non-secret settings and names/paths of secrets. Local `.env` and secret files are ignored by Git. Use Compose file-backed secrets (mount read-only) for database and internal runner credentials; keep them mode-restricted on the host. Use dedicated named volumes. A future deployment-level `AUTO_SUBMIT_ALLOWED` flag defaults to false and must also be true for DB opt-in policies to take effect; never mount `~/.codex` or host project files in the production runner.
 - Run app and runner as non-root users, with minimal capabilities, no privilege escalation, an init process, bounded CPU/memory/PIDs, read-only root filesystem where supported, temporary writable directories, and named writable storage. Preserve PostgreSQL image's expected startup behavior; restrict DB access and do not publish its port.
@@ -32,15 +38,18 @@ The application container can serve SPA and API on the same port; route API and 
 - `codex-runner`: local health endpoint checks runner process/CLI availability without spending model usage; status endpoint reports authentication separately. App starts and functions without a logged-in AI provider. Do not make external AI uptime a Compose health prerequisite.
 - On startup after shutdown or crash, mark incomplete background records interrupted and re-create only the next scheduled occurrence; uncertain sending attempts are reconciled manually. Set graceful stop timeout sufficient for child-process termination. No multi-worker scaling with this scheduler design.
 
-## Planned commands
+## Local commands
 
-Run from the repository root after implementation. These commands are proposed for the planned service names/configuration, not executed or tested during the documentation phase.
+Run from the repository root. Rebuild after editing source files or tests.
 
 ```bash
-# First start (after creating local .env and secret files)
-docker compose up -d --build
+# First start
+sh setup.sh
+docker compose up -d --build --wait
 docker compose ps
 docker compose logs --tail=100 app
+docker compose exec -T app alembic current
+docker compose exec -T app python -m unittest discover -s tests -p test_foundation.py -v
 
 # Stop without removing containers or data
 docker compose stop
@@ -48,21 +57,27 @@ docker compose stop
 # Resume
 docker compose start
 
-# Rebuild application and runner after changes
-docker compose up -d --build app codex-runner
+# Rebuild application after changes
+docker compose up -d --build --wait app
 
 # Remove containers and project networks, preserve named volumes
-docker compose down --remove-orphans
-
-# Also remove untagged locally built project images where applicable
-docker compose down --rmi local --remove-orphans
+docker compose down
+docker compose up -d --wait
 ```
 
-Start again with `docker compose up -d` after `down`. Named DB, artifacts and runner auth volumes persist. Container writable layers do not. If custom-tagged images remain, inspect with `docker compose images` before teardown and remove only explicitly confirmed project image IDs when desired. Avoid system-wide pruning or commands affecting unrelated projects.
+To verify persistence, compare the results of the following command before and after the down/up cycle. Both the cluster ID and revision should stay the same.
+
+```sh
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT system_identifier, version_num FROM pg_control_system(), alembic_version"'
+```
+
+If readiness fails, inspect `docker compose ps` and the app logs. Check secret ownership, database settings and the packaged migration version before restarting. Never reset a volume to fix a failed migration.
 
 **Destructive reset, only after a verified backup and explicit decision:** `docker compose down --volumes --remove-orphans --rmi local` removes project-owned named/anonymous volumes, including profiles, job/application history, generated CVs and Codex login cache. It does not remove external volumes, local secret files, or host backups. Logout/revoke credentials as appropriate before deletion; disk deletion alone may not revoke remote tokens. Do not run this for routine rebuilds.
 
 ## PostgreSQL and artifact backups
+
+The following paired backup and recovery procedure targets later phases. Foundation has only PostgreSQL. Skip artifact, runner and submission steps until those components exist.
 
 Use PostgreSQL's bundled `pg_dump`/`pg_restore` clients from the same pinned image. The DB service will set `POSTGRES_USER` and `POSTGRES_DB` to its configured local values (password via secret). A consistent personal backup should contain both the database archive and artifact volume; stop app to avoid concurrent writes or wait for current work to finish. Do not back up auth files by default; reauthenticate after restore.
 

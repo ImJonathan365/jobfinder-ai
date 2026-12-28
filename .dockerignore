@@ -1,0 +1,17 @@
+**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/**/*.tsx
+!frontend/src/**/*.ts
+!frontend/src/**/*.css
+!frontend/tests/*.test.mjs
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/alembic/**/*.py
+!backend/alembic/script.py.mako
+!backend/app/**/*.py
+!backend/tests/**/*.py

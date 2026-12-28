@@ -1,6 +1,13 @@
 # REST API
 
-Proposed contract, not implemented. Base path: `/api/v1`. JSON UTF-8 and English field names; original descriptions and generated CV text may be multilingual. FastAPI OpenAPI documentation will be available locally. No user authentication; restrict Host/Origin, same-origin mutations (see Deployment), and never expose the app outside loopback.
+Foundation exposes the following read-only routes and a local [OpenAPI schema](http://127.0.0.1:8000/openapi.json). The SPA is served at `/`. Interactive API documentation is disabled to avoid external CDN requests.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| GET | `/health/live` | 200 with `{"status":"ok"}` while the process responds |
+| GET | `/health/ready` | 200 with `{"status":"ready"}` when PostgreSQL answers and its Alembic revisions match the packaged heads. Otherwise 503 with error code `not_ready` |
+
+Domain endpoints under `/api/v1` are planned for subsequent phases.
 
 ## Profile and settings
 

@@ -1,10 +1,10 @@
 # JobFinder AI
 
-A personal, local-first job search assistant for Costa Rica. It discovers real job postings from authorized sources, compares them with a professional profile, and creates tailored CVs in English or Spanish.
+A personal, local-first job search assistant for Costa Rica.
 
-**Status:** Technical design only. No application code, database, containers, or source integrations have been implemented. Development requires the owner's approval of this documentation.
+**Phase 1 (Foundation)** provides local service status, FastAPI, PostgreSQL and automatic schema migrations.
 
-## Scope
+## Planned scope
 
 - Maintain one professional profile and a reusable LaTeX CV template.
 - Discover jobs manually or on a configurable daily schedule, track progress, cancel runs, and avoid duplicates.
@@ -26,17 +26,30 @@ The initial product is for one person on one computer. It is not a SaaS platform
 | CV | Jinja2, LaTeX, Tectonic, browser PDF viewer |
 | Runtime | Docker Compose; modular monolith with an isolated Codex runner |
 
-All dependencies run in containers. Only Docker Engine and the Compose plugin are required on the host. The application will publish a single loopback URL, `http://127.0.0.1:8000`. No user accounts or external exposure are planned.
+All dependencies run in containers. Use Docker Engine 28+ with the Compose plugin on Linux. The application publishes one loopback port. There are no user accounts.
 
-## Planned quick start
+## Quick start
 
-These commands describe the intended development result; they cannot be run against this documentation-only repository yet.
+From the repository root as your regular user, run
 
-1. Clone the repository and copy `.env.example` to `.env`. Set local secrets and non-secret settings.
-2. Run `docker compose up -d --build`.
-3. Configure the Codex runner using the documented sign-in procedure in [AI integration](docs/AI_INTEGRATION.md).
-4. Open the local URL, enter a professional profile, choose enabled source boards, and start a search.
-5. Review matches, generate a CV, and open the original application link.
+```sh
+sh setup.sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Open [JobFinder AI](http://127.0.0.1:8000) or [localhost](http://localhost:8000). Use Refresh to check application and database health.
+
+Setup creates a private `.env` and `secrets/db_password` only if missing. Keep them with the database. PostgreSQL reads its initial password during volume initialization. Replacing the file later will break authentication.
+
+Check the running stack without changing your records.
+
+```sh
+docker compose exec -T app python -m unittest discover -s tests -p test_foundation.py -v
+docker compose exec -T app alembic current
+```
+
+Use `docker compose down` to stop and remove containers while retaining the database, then `docker compose up -d --wait` to resume. Repeat the build command after changing code.
 
 See [Deployment](docs/DEPLOYMENT.md) for health checks, migration behavior, backups, rebuilding, and safe cleanup.
 

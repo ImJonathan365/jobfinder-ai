@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest: #11644e;
+  --color-line: #e0e7e3;
+  --color-muted: #587067;
+}
+
+body {
+  background: #f6f8f5;
+  color: #133d33;
+}
+
+.page {
+  width: min(960px, 92%);
+  margin-inline: auto;
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  min-height: 280px;
+  padding: 40px 5%;
+  background: #e2f3e9;
+  border-radius: 24px;
+}
+
+.landscape {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+}
+
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 99px;
+  padding: 6px 12px;
+  color: #126047;
+  background: #dcf6e8;
+}
+
+.badge[data-state="error"] {
+  color: #913422;
+  background: #ffe9df;
+}
+
+.badge[data-state="waiting"] {
+  color: #425953;
+  background: #edf1ee;
+}
+
+@media (width < 860px) {
+  .hero {
+    align-items: start;
+    padding: 28px 24px 155px;
+  }
+
+  .landscape {
+    height: 190px;
+    mask-image: linear-gradient(transparent, black 32%);
+  }
+}
+
+@media (width < 490px) {
+  .landscape {
+    height: auto;
+    width: 112%;
+    max-width: none;
+  }
+}

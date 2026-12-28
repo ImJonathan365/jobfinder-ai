@@ -4,6 +4,8 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
+Foundation creates only `alembic_version` at revision `0001_foundation`. Domain tables are planned.
+
 ```mermaid
 erDiagram
     PROFILE ||--o{ PROFILE_REVISIONS : versions

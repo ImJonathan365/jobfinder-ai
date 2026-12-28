@@ -38,7 +38,7 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `applications` | Company policy, review, authorized submission, status and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Proposed directory layout (not created yet):
+Target directory layout. Foundation includes the SPA, backend core, migrations and tests.
 
 ```text
 frontend/src/{api,components,features,pages}/
