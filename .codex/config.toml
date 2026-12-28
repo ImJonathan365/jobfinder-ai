@@ -1,0 +1,9 @@
+# Project configuration for the owner's development CLI.
+# This is not the authentication or configuration of the future Codex runner.
+
+model = "gpt-6.3-astra"
+model_reasoning_effort = "high"
+
+# Restrict local changes to the workspace. Request approval when required.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
