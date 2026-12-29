@@ -4,7 +4,7 @@
 
 Implement vertical slices in order. Each phase must boot through Docker Compose, have tests and user-visible validation before proceeding. Use practical acceptance criteria rather than a large up-front framework. No code is authorized by this design document.
 
-**Current status (2026-12-29).** Phases 1–6 are complete. The local MVP is ready for owner review. Phase 7 and subsequent work require separate approval. The following chronological record includes earlier experiments and superseded blockers.
+**Current status (2026-12-29).** The owner approved the MVP. Phases 1–7 are complete. Further work, including the optional submission phase, requires separate approval. The following chronological record includes earlier experiments and superseded blockers.
 
 **Phase 1 verification (2026-12-28).** The Compose build passed three frontend tests and the TypeScript check. Five integration tests passed against PostgreSQL. An empty database migrated to `0001_foundation` and retained the same cluster ID and revision row after `down` and a rebuild. Both services became healthy, with only `127.0.0.1:8000` published. Stopping PostgreSQL returned 503 from readiness while liveness stayed at 200. Restarting the database restored readiness. The compiled UI loaded and refreshed against both endpoints in a temporary jsdom container.
 
@@ -39,6 +39,8 @@ The build passed TypeScript and six frontend tests. The isolated Compose stack p
 The [two live synthetic drafts](CV_WORKFLOW.md#verification-on-2026-12-29) each produced a one-page PDF and passed text checks without a paid fallback. A separate synthetic pair survived container replacement with private permissions and matching digests. The main database now runs `0005_resumes`. No real applicant data entered the tests.
 
 **Phase 6 verification (2026-12-29).** Manual tracking, dated notes, CV references, searchable records and activity history are available at `0006_applications`. The [MVP release check](MVP_VERIFICATION.md) passed six frontend tests, 46 backend tests and seven offline Podman integration tests. Chromium displayed the saved PDF and exercised the full synthetic workflow. Restart and restoration to a fresh project preserved records and matching files. Routine cleanup removed test services and networks. Destructive reset was simulated only. No automatic submission or unattended assessment is enabled.
+
+**Phase 7 verification (2026-12-29).** The [source review](SOURCES.md) covers global Lever, Ashby, manual Costa Rican portals and sources without verified permission. Four live reads returned 98 records within the requested scopes, including 20 Costa Rica matches. Replaying the same records preserved IDs and original links. Transactions were rolled back. Compose passed 54 backend tests, six frontend tests and the TypeScript build. All seven offline Podman integration tests passed with simulated inference. Chromium checked combined discovery and the PIEP confirmation with fixtures. The main app upgraded to `0007_public_boards` with five read-only checks passing. The [batch assessment proposal](AI_INTEGRATION.md#batch-assessment-proposal) remains unimplemented.
 
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |

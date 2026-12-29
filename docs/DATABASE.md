@@ -4,7 +4,7 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Revision `0006_applications` adds `applications` and `application_events`.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Revision `0006_applications` adds `applications` and `application_events`. Revision `0007_public_boards` extends source access and adds `sources.lever_location` and `jobs.availability_checked_at`.
 
 The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
 
@@ -31,6 +31,12 @@ erDiagram
     EMPLOYERS ||--o| APPLICATION_POLICIES : opts_in
     APPLICATIONS ||--o{ APPLICATION_EVENTS : records
 ```
+
+## Phase 7 persistence
+
+The source access constraint permits verified Greenhouse, Lever and Ashby boards. Lever and Ashby have a unique case-insensitive token per provider. The original token remains available for requests. The optional Lever location is part of the fixed board configuration. Search snapshots record the connector and location. Historic snapshots without a type use Greenhouse.
+
+A listing is unique by source and native ID. For Lever and Ashby a matching canonical manual URL ending in the same posting UUID can join the job. Keep each original URL. A complete successful board refresh updates the job's availability and check timestamp following the [expiry rules](SOURCES.md). Availability changes preserve content revisions and tracking history.
 
 ## Phase 6 persistence
 

@@ -2,26 +2,28 @@
 
 A personal, local-first job search assistant for Costa Rica.
 
-**The MVP (phases 1–6)** runs locally with React, FastAPI, PostgreSQL, Alembic, APScheduler and Tectonic. Only explicitly reviewed assessment and CV requests go to OpenAI. Local editing, rendering, downloads and job search work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
+**JobFinder AI (phase 7)** runs locally with React, FastAPI, PostgreSQL, Alembic, APScheduler and Tectonic. Only explicitly reviewed assessment and CV requests go to OpenAI. Local editing, rendering, downloads and job search work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
 
 ## Available now
 
 - **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.
 - **Job fit** in a job's details shows the score, source excerpts, cited evidence, unknowns and assessment history. Use **Filters** to set a minimum score or choose **Best fit first**.
-- **Discover** searches selected Greenhouse boards. It shows progress, cancellation, run history, per-board results and daily scheduling. No boards are preconfigured and the schedule starts disabled.
+- **Discover** searches selected Greenhouse, Lever and Ashby boards. It shows progress, cancellation, run history, per-board results and daily scheduling. No boards are preconfigured and the schedule starts disabled.
 - **Profile** stores contact details, summary, work experience, education, certifications, skills, projects, languages and preferences. Save each section before switching. Confirm only accurate records. Editing a confirmed fact clears its confirmation. Earlier revisions stay in the local database.
 - **Tailor CV** on a job creates an English or Spanish draft with evidence, editing, text and PDF previews, downloads and version history.
 - **CV templates** stores reviewed LaTeX versions. Use **Use ATS starter** to customize the built-in one-column layout.
 - **Applications** lists manual records by most recent change. Search by job or employer and filter by application status.
 - **System status** checks the application and database on entry and on **Refresh**.
 
-## Find jobs with Greenhouse
+## Find jobs in Costa Rica
 
-1. Open **Discover → Boards**. Add the employer name and public board token from its Greenhouse jobs page. Supply only the token, never a URL, password or API key.
+1. Open **Discover → Boards**. Select Bluelight Consulting, Latin Top Jobs Group, JBS Dev or SimSpace to fill in the details, or choose a provider and enter the employer and board token from the public job site. For Lever, an optional exact location limits the search. Keep the San Jose filter for Bluelight to stay within the download budget. Choose **Add board**. No requests are sent during registration.
 2. Review the employer's terms, access and retention rules. Only if automated reads and local storage are permitted, confirm the checkbox and select **Check board**. The check tests connectivity. Permission remains your responsibility.
-3. Select **Enable**, then **Start search**. The app requests published listings from the [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html). No profile fields are sent. Use **Cancel search** to stop after the current operation. Completed results remain in **Jobs**.
-4. Review **History** for failures. Under **Jobs → Filters**, choose **Greenhouse** to see discovered listings. The pilot matches explicit Costa Rica locations and worldwide remote labels. It skips ambiguous remote locations, including region-only labels. Check actual eligibility on the original posting.
+3. Select **Enable**, then **Start search**. The app requests published listings from the reviewed [public board APIs](docs/SOURCES.md). No profile fields are sent. Use **Cancel search** to stop after the current operation. Completed results remain in **Jobs**.
+4. Review **History** for failures. Under **Jobs → Filters**, choose a source to see its listings. Discovery matches explicit Costa Rica locations and worldwide remote labels. It skips ambiguous remote locations, including region-only labels. Check actual eligibility on the original posting.
 5. Optionally open **Schedule**, choose the Costa Rica time, enable daily search and save. The app must be running. A missed occurrence is skipped. You can disable a board without losing previous results.
+
+Lever and Ashby results show the last successful availability check. Closed listings stay in your history. See **Discover → Boards → Costa Rica · manual sources** for official links, including Brete, Servicio Civil and PIEP. For PIEP, verify the specific competition is external before importing. Skip internal or unclear opportunities.
 
 ## Assess a job with your Codex subscription
 
@@ -103,6 +105,8 @@ See [Deployment](docs/DEPLOYMENT.md) for health checks, migration behavior, back
 - [Requirements](docs/REQUIREMENTS.md): functional and quality requirements.
 - [Database](docs/DATABASE.md): proposed PostgreSQL schema and relationships.
 - [API](docs/API.md): REST contract.
+- [Costa Rica sources](docs/SOURCES.md) covers live results, limits and manual portals.
+- [Batch assessment proposal](docs/AI_INTEGRATION.md#batch-assessment-proposal) describes a possible consent and quota policy.
 - [AI integration](docs/AI_INTEGRATION.md): provider interface and Codex constraints.
 - [OpenAI proposal](docs/OPENAI_PROPOSAL.md) covers estimated costs and acceptance tests for an optional provider.
 - [Deployment](docs/DEPLOYMENT.md): container lifecycle, security, and persistence.

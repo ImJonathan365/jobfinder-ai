@@ -9,6 +9,13 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 
 Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
 
+## Phase 7 usage
+
+- `POST /sources` also accepts `{"connector_type":"lever","employer":"Example","board_token":"example","lever_location":"San Jose, Costa Rica"}` or `{"connector_type":"ashby","employer":"Example","board_token":"Example"}`. Location is optional and limited to 120 characters for Lever only. Preserve token case on the new providers. Duplicate tokens within a provider return 409 even when only case differs. Choose the location carefully because the saved scope is fixed.
+- Apply the same check and enable steps as phase 3. Search results include `connector_type`. Earlier snapshots default to Greenhouse. Source lists include nullable `lever_location`.
+- `GET /jobs?source=lever` and `GET /jobs?source=ashby` include associated manual records. Responses include nullable `availability_checked_at`. See [source rules](SOURCES.md) for expiry and location scope.
+- For a direct PIEP listing, `POST /jobs/import` requires the additional boolean `external_competition: true` after user verification. The general directory and clear internal competitions are rejected with 422. This flag is local validation input and does not become part of the posting.
+
 ## Phase 6 usage
 
 - `GET /applications?q=...&status=...` filters by title or employer and exact status. Returns a page ordered by last edit, excluding notes. Job responses expose `application_status` independently of `tracking_status`.
@@ -40,12 +47,12 @@ For a revision, post `{"confirmed":true,"content":{"entries":[{"fact_id":"<confi
 
 ## Phase 3 usage
 
-- `GET /sources` lists registered Greenhouse boards, access state, cooldown and last read diagnostics. `POST /sources` accepts `{"connector_type":"greenhouse","employer":"Example","board_token":"example"}` and registers a disabled source without network access. Tokens use lowercase letters, numbers, underscores and hyphens, starting with a letter or digit. Maximum length is 80.
+- `GET /sources` lists registered employer boards, access state, cooldown and last read diagnostics. `POST /sources` accepts `{"connector_type":"greenhouse","employer":"Example","board_token":"example"}` and registers a disabled source without network access. Greenhouse tokens use lowercase letters, numbers, underscores and hyphens, starting with a letter or digit. Maximum length is 80.
 - `POST /sources/{id}/check` requires `{"reviewed":true}` after confirming the terms. A successful public read marks the board verified. `PATCH /sources/{id}` with `{"enabled":true}` then opts the board in. Set false to disable it. Checking is separate from enabling. Access failures can block a board. Respect the reported retry time.
 - `GET /settings` returns the schedule and next occurrence. `PATCH /settings` accepts `schedule_enabled`, `daily_time` in 24-hour HH:MM format, and `run_timeout_seconds` between 30 and 3600. The timezone is fixed to America/Costa_Rica.
 - `POST /search-runs` with `{}` returns 202 and the run. An active run or missing enabled source returns 409. `GET /search-runs` lists recent runs. `GET /search-runs/{id}` returns the run and per-board results. Poll every two seconds while queued, running or cancelling. `POST /search-runs/{id}/cancel` with `{}` returns 202. Repeated cancellation leaves terminal results intact.
 - Counts cover discovered, new, updated, unchanged, filtered and failed items. A failed board counts as one failure when no individual posting could be processed. History and source lists support limit and offset.
-- `GET /jobs` also accepts `source=manual` or `source=greenhouse`. Details include `listings` with each original URL. Source verification of individual vacancies and automatic closure are deferred.
+- `GET /jobs` also accepts `source=manual` or `source=greenhouse`. Details include `listings` with each original URL. Greenhouse availability stays unknown.
 
 ## Phase 2 usage
 

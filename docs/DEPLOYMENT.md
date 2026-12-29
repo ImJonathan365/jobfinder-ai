@@ -82,12 +82,12 @@ If readiness fails, inspect `docker compose ps` and the app logs. Check secret o
 
 ## Isolated integration tests
 
-After setup, run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database and CV files on tmpfs. The test build includes pypdf for text extraction. The override starts tests.fixture_app with a synthetic Greenhouse adapter. Write tests require both the test database name and the override flag. The application in the normal stack uses the real connector. The frontend tests and type check run during the image build when frontend inputs change.
+After setup, run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database and CV files on tmpfs. The test build includes pypdf for text extraction. The override starts tests.fixture_app with synthetic Greenhouse, Lever and Ashby adapters. Write tests require both the test database name and the override flag. The application in the normal stack uses the real connectors. The frontend tests and type check run during the image build when frontend inputs change.
 
 ```sh
-docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml up -d --build --wait
-docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
-docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml down
+docker compose -p jobfinder-phase7-test -f compose.yaml -f compose.test.yaml up -d --build --wait
+docker compose -p jobfinder-phase7-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
+docker compose -p jobfinder-phase7-test -f compose.yaml -f compose.test.yaml down
 ```
 
 ## PostgreSQL and artifact backups
