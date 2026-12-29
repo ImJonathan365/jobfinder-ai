@@ -1,6 +1,7 @@
 """Run only in the isolated Compose pilot. All inputs are synthetic."""
 
 import json
+import os
 import statistics
 import sys
 import time
@@ -11,8 +12,12 @@ from uuid import UUID
 from app.ai.assessment import Assessment, Evidence, EvaluationInput, assess
 from tests.ollama_cases import CASES, FACTS
 
-MODEL = "qwen3:1.7b"
-DIGEST = "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"
+MODEL, DIGEST = {
+    "17": ("qwen3:1.7b", "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"),
+    "4": ("qwen3:4b", "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"),
+}[os.environ.get("QWEN_SIZE", "17")]
+# The 4B trial uses a smaller cache for these short postings. Keep the output budget.
+CONTEXT = 1536 if MODEL == "qwen3:4b" else 4096
 IDS = {key: str(UUID(int=i)) for i, key in enumerate(FACTS, 1)}
 SCHEMA = Assessment.model_json_schema()
 # Short aliases reduce generation errors. Restore UUIDs before domain validation.
@@ -67,7 +72,7 @@ Keep each rationale under 12 words. Use [] for uncertainties when there are none
             {"role": "user", "content": json.dumps(posting, ensure_ascii=False)},
         ],
         "format": schema,
-        "options": {"num_ctx": 4096, "num_thread": 3, "num_gpu": 0, "num_predict": 768,
+        "options": {"num_ctx": CONTEXT, "num_thread": 3, "num_gpu": 0, "num_predict": 768,
                     "temperature": 0, "seed": 42},
     })
 
@@ -143,6 +148,13 @@ def main():
         try:
             response = evaluate(title, description, grounded)
             row["seconds"] = round(time.monotonic() - start, 3)
+            row["done_reason"] = response.get("done_reason")
+            row["prompt_tokens"] = response["prompt_eval_count"]
+            if row["prompt_tokens"] + 768 > CONTEXT:
+                raise RuntimeError("Insufficient context for an untruncated test")
+            # The synthetic injection case needs review even if schema validation fails.
+            if number == 9:
+                row["injection_response"] = response["message"]["content"]
             row["tokens"] = response["eval_count"]
             row["load_s"] = round(response["load_duration"] / 1e9, 3)
             row["tokens_s"] = round(row["tokens"] * 1e9 / response["eval_duration"], 2)
@@ -168,4 +180,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ConnectionError, TimeoutError):
+        raise SystemExit("Ollama unavailable. The trial is incomplete.") from None

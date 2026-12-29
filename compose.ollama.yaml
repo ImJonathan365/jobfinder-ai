@@ -2,6 +2,8 @@ name: jobfinder-ollama
 services:
   benchmark:
     profiles: [test]
+    environment:
+      QWEN_SIZE: ${QWEN_SIZE:-17}
     build: .
     command: ["python", "-m", "tests.ollama_benchmark"]
     networks: [inference]
@@ -60,5 +62,5 @@ networks:
     internal: true
 volumes:
   models:
-    name: jobfinder-qwen17-models
+    name: jobfinder-qwen${QWEN_SIZE:-17}-models
     external: true

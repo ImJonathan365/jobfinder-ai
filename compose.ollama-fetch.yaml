@@ -4,6 +4,8 @@ services:
   fetch:
     image: python:3.13.18-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7
     command: ["python", "-u", "-"]
+    environment:
+      QWEN_SIZE: ${QWEN_SIZE:-17}
     volumes: ["models:/models"]
     read_only: true
     cap_drop: [ALL]
@@ -13,4 +15,4 @@ services:
     pids_limit: 24
 volumes:
   models:
-    name: jobfinder-qwen17-models
+    name: jobfinder-qwen${QWEN_SIZE:-17}-models

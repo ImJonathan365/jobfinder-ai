@@ -18,6 +18,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Phase 4 local pilot (2026-12-28).** The owner authorized a CPU-only Ollama trial with Qwen3 1.7B. Both [measured configurations](OLLAMA_PILOT.md#measurements) produced ten schema-conformant responses and only 6/29 complete requirement matches. The trial failed the quality gate. Keep assessments disabled pending a decision on alternatives. No larger model was downloaded.
 
+**Final Ollama trial (2026-12-28).** The [4B pilot](OLLAMA_PILOT.md#final-4b-results) stopped during the seventh of the same ten postings due to host memory pressure. Six responses completed, two passed backend checks and 13/18 expected qualifications matched. Even a perfect remainder could not reach the required 27/29. The injection case was not reached. Phase 4 remains incomplete and AI stays disabled. No further model downloads are planned.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |

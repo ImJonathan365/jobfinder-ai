@@ -15,8 +15,13 @@ for line in sys.stdin:
         ms, cpu_us, memory, anon = map(int, line.split())
         samples.append((ms / 1000, cpu_us / 1e6, memory, anon))
 
-if len(rows) != 10 or len(samples) < 2:
-    raise SystemExit("Incomplete run")
+if not rows or len(samples) < 2 or [r["case"] for r in rows] != list(range(1, len(rows) + 1)):
+    raise SystemExit("Missing measurements or non-sequential cases")
+if len(rows) != 10:
+    if sys.argv[1:] != ["--partial"] or len(rows) > 10:
+        raise SystemExit("Incomplete run. Use --partial for diagnostics only.")
+    print(f"INCOMPLETE: {len(rows)}/10 cases. Cannot pass acceptance.")
+    samples = [p for p in samples if rows[0]["start"] <= p[0] <= rows[-1]["start"] + rows[-1]["seconds"]]
 
 print("case seconds CPU_cores peak_MiB JSON schema valid correct/expected score")
 cpu_time = elapsed = 0
@@ -44,3 +49,5 @@ print("mean tokens per second", round(statistics.mean(r["tokens_s"] for r in row
 print("fully correct cases", sum(r["valid"] and not r["extra"] and r["correct"] == r["expected"]
                                  and not r["injection"] for r in rows))
 print("correct requirements in validated responses", sum(r["correct"] for r in rows if r["valid"]))
+print("observed totals", {key: sum(r[key] for r in rows) for key in
+      ("expected", "correct", "schema", "valid", "unsafe", "unloaded")})

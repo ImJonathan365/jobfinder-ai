@@ -78,7 +78,7 @@ The provider does inference only; the application computes normalized score, det
 
 **CodexProvider** stays disabled. The bounded follow-up on 2026-12-28 reproduced `sandbox_unavailable` with CLI 0.180.0. Neither the CLI help nor the [managed permissions reference](https://learn.chatgpt.com/docs/config-file/config-reference) established an alternative that meets the current isolation checks. Revisit when a supported change can be tested with the same controls.
 
-**OllamaProvider** remains a candidate. The owner approved a bounded CPU pilot with Qwen3 1.7B. The [pilot results](OLLAMA_PILOT.md) rule out using that configuration for automatic assessment. The isolated test server is separate from the normal stack. A local model avoids per-request service charges. Hardware, power and download costs still apply.
+**OllamaProvider** is deferred. The [CPU pilots](OLLAMA_PILOT.md#final-4b-results) ruled out Qwen3 1.7B and 4B for automatic assessment on this laptop. The final 4B trial reached a host memory pressure threshold, with insufficient accuracy on completed postings. The isolated test server is stopped. No larger model or further Ollama trial is planned.
 
 - The development machine has an i5-1135G7 with four cores and eight threads, integrated Iris Xe graphics, about 15 GiB usable RAM and ample disk space. About 5.5 GiB of RAM was available and 4.4 GiB of swap was in use during inspection. Plan for CPU execution without GPU passthrough.
 - [Qwen3 1.7B](https://ollama.com/library/qwen3) occupies approximately 1.4 GB on disk. The registry reported 1,359,292,957 bytes of layers. Model size excludes runtime memory and context cache. Any larger model requires owner approval and fresh capacity and accuracy measurements.

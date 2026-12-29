@@ -4,7 +4,7 @@ A personal, local-first job search assistant for Costa Rica.
 
 **Phase 3 (Authorized discovery)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler.
 
-**Phase 4 (assessment)** remains blocked. Codex failed the [command isolation check](docs/AI_INTEGRATION.md#offline-isolation-check) and the [local Qwen3 1.7B pilot](docs/OLLAMA_PILOT.md) failed the accuracy checks. Check the [disabled provider status](http://localhost:8000/api/v1/ai/status) without sending data or using model quota. The regular stack runs without a model or an AI account.
+**Phase 4 (assessment)** remains blocked. Codex failed the [command isolation check](docs/AI_INTEGRATION.md#offline-isolation-check). The [Qwen3 pilots](docs/OLLAMA_PILOT.md#final-4b-results) failed the accuracy checks and the 4B trial stopped early to protect host memory. Check the [disabled provider status](http://localhost:8000/api/v1/ai/status) without sending data or using model quota. The regular stack runs without a model or an AI account.
 
 ## Available now
 

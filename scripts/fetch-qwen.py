@@ -2,15 +2,19 @@
 
 import hashlib
 import json
+import os
 import shutil
 import time
 from pathlib import Path
 from urllib.request import urlopen
 
 BASE = "https://registry.ollama.ai/v2/library/qwen3/"
-DIGEST = "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"
+TAG, DIGEST = {
+    "17": ("1.7b", "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"),
+    "4": ("4b", "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"),
+}[os.environ.get("QWEN_SIZE", "17")]
 ROOT = Path("/models")
-MANIFEST = ROOT / "manifests/registry.ollama.ai/library/qwen3/1.7b"
+MANIFEST = ROOT / "manifests/registry.ollama.ai/library/qwen3" / TAG
 
 
 def verify(path, layer):
@@ -42,7 +46,7 @@ def fetch(layer):
 if MANIFEST.exists():
     content = MANIFEST.read_bytes()
 else:
-    with urlopen(BASE + "manifests/1.7b", timeout=30) as response:
+    with urlopen(BASE + "manifests/" + TAG, timeout=30) as response:
         content = response.read(65536)
 if hashlib.sha256(content).hexdigest() != DIGEST:
     raise ValueError("Unexpected Qwen3 manifest. Review the new digest before use.")
