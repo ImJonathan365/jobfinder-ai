@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from app.ai.assessment import Evidence, EvaluationInput, assess
 from app.ai.codex import CodexProvider, ProviderError
 from app.main import app
-from app.sources import greenhouse
+from app.sources import boards, greenhouse
 from tests.ollama_cases import CASES, FACTS
 
 if os.environ.get("POSTGRES_DB") != "jobfinder_tests" or os.environ.get("JOBFINDER_TEST_FIXTURES") != "1":
@@ -43,7 +43,23 @@ def fixture(token: str, *, content: bool = True) -> list[dict]:
     ]
 
 
-greenhouse.fetch = fixture
+def board_fixture(kind, token, location, *, check):
+    if kind == "greenhouse":
+        return fixture(token, content=not check)
+    if check:
+        return []
+    key = str(UUID(int=42))
+    common = dict(id=key, descriptionPlain="Synthetic description.", workplaceType="Remote")
+    if kind == "ashby":
+        row = dict(common, title="Synthetic " + token, isListed=True, location="San José, Costa Rica",
+                   jobUrl=f"https://jobs.ashbyhq.com/{token}/{key}")
+        return [row, dict(row, isListed=False, id=str(UUID(int=43)))]
+    row = dict(common, text="Synthetic " + token, categories={"location": "Heredia, Costa Rica"},
+               hostedUrl=f"https://jobs.lever.co/{token}/{key}")
+    return [row, row]
+
+
+boards.fetch = board_fixture
 
 
 @app.post("/api/v1/fixtures/codex/{index}")

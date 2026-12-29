@@ -62,6 +62,7 @@ class Result(BaseModel):
     source_id: int
     employer: str
     board_token: str
+    connector_type: str
     status: str
     counts: dict[str, int]
     error_code: str | None
@@ -92,6 +93,7 @@ def describe(run: SearchRun) -> Run:
     results = [
         Result(
             source_id=row.source_id, employer=boards[row.source_id]["employer"],
+            connector_type=boards[row.source_id].get("connector_type", "greenhouse"),
             board_token=boards[row.source_id]["token"], status=row.status,
             counts=row.counts, error_code=row.error_code,
         ) for row in run.source_results

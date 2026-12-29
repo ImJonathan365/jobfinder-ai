@@ -9,16 +9,17 @@ from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import engine
-from app.jobs.models import Employer, Source
+from app.jobs.models import Employer, Job, Listing, Source
 from app.jobs.storage import store_listing
 from app.profile.models import Profile
 from app.search.models import ACTIVE, SearchRun, Settings, SourceResult
-from app.sources import greenhouse
+from app.sources.boards import CONNECTORS, normalize
+from app.sources.public import BoardError
 from app.sources.service import read_board
 
 ZONE = ZoneInfo("America/Costa_Rica")
@@ -58,10 +59,11 @@ def queue_run(trigger: str) -> tuple[UUID, dict]:
             raise HTTPException(409, "A search is already active.")
         settings = db.get_one(Settings, 1)
         boards = [
-            {"id": source.id, "token": source.config_key, "employer": name}
+            {"id": source.id, "token": source.config_key, "employer": name,
+             "connector_type": source.connector_type, "lever_location": source.lever_location}
             for source, name in db.execute(
                 select(Source, Employer.display_name).join(Employer).where(
-                    Source.enabled, Source.connector_type == "greenhouse",
+                    Source.enabled, Source.connector_type.in_(CONNECTORS),
                     Source.access_status == "verified", Source.access_reviewed_at.is_not(None),
                 ).order_by(Source.id)
             )
@@ -107,14 +109,14 @@ def process_board(run_id: UUID, board: dict, stop: Event, deadline: float) -> No
         with Session(engine) as db, db.begin():
             source = db.get_one(Source, source_id)
             if not source.enabled:
-                raise greenhouse.BoardError("disabled")
+                raise BoardError("disabled")
             result = db.get_one(SourceResult, key)
             counts = result.counts.copy()
             for raw in rows[start:start + 25]:
                 if stop.is_set() or monotonic() >= deadline:
                     break
                 try:
-                    match = greenhouse.normalize(raw, board["employer"])
+                    match = normalize(board["connector_type"], board["token"], raw, board["employer"])
                 except (ValueError, OverflowError, AssertionError):
                     counts["failed"] += 1
                     continue
@@ -129,11 +131,25 @@ def process_board(run_id: UUID, board: dict, stop: Event, deadline: float) -> No
         if stop.is_set() or monotonic() >= deadline:
             return
     with Session(engine) as db, db.begin():
+        if not db.get_one(Source, source_id, with_for_update=True).enabled:
+            raise BoardError("disabled")
         result = db.get_one(SourceResult, key)
         result.finished_at = datetime.now(UTC)
         result.status = "partial" if result.counts["failed"] else "succeeded"
         if result.status == "partial":
             result.error_code = "invalid_posting"
+        elif board["connector_type"] in ("lever", "ashby") and not stop.is_set() and monotonic() < deadline:
+            # A changed location or an unlisted job is not proof of closure.
+            published = {row["id"] for row in rows}
+            listings = select(Listing.job_id).where(Listing.source_id == source_id)
+            for condition, status in [
+                (Listing.external_key.in_(seen), "open"),
+                (Listing.external_key.in_(published - seen), "unknown"),
+                (Listing.external_key.not_in(published), "unknown" if board["lever_location"] else "closed"),
+            ]:
+                db.execute(update(Job).where(Job.id.in_(listings.where(condition))).values(
+                    availability=status, availability_checked_at=result.finished_at,
+                ))
 
 
 def execute(run_id: UUID, snapshot: dict, stop: Event) -> None:
@@ -143,12 +159,12 @@ def execute(run_id: UUID, snapshot: dict, stop: Event) -> None:
             break
         try:
             process_board(run_id, board, stop, deadline)
-        except (greenhouse.BoardError, SQLAlchemyError) as exc:
+        except (BoardError, SQLAlchemyError) as exc:
             with Session(engine) as db, db.begin():
                 result = db.get_one(SourceResult, (run_id, board["id"]))
                 result.status = "failed"
                 result.counts = {**result.counts, "failed": result.counts["failed"] + 1}
-                result.error_code = exc.code if isinstance(exc, greenhouse.BoardError) else "storage_error"
+                result.error_code = exc.code if isinstance(exc, BoardError) else "storage_error"
                 result.finished_at = datetime.now(UTC)
     with Session(engine) as db, db.begin():
         run = db.get_one(SearchRun, run_id, with_for_update=True)

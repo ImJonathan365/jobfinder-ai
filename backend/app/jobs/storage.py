@@ -12,7 +12,9 @@ from app.jobs.schemas import JobImport, canonical_url
 def identifies_post(url: str, native_id: str) -> bool:
     parsed = urlsplit(url)
     return (
-        parsed.path.rstrip("/").endswith("/jobs/" + native_id)
+        (parsed.hostname in {"jobs.lever.co", "jobs.ashbyhq.com"}
+         and parsed.path.rstrip("/").endswith("/" + native_id))
+        or parsed.path.rstrip("/").endswith("/jobs/" + native_id)
         or parse_qs(parsed.query).get("gh_jid") == [native_id]
     )
 

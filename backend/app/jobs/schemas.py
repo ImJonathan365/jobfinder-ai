@@ -1,8 +1,9 @@
+import re
 from datetime import datetime
 from typing import Literal
 from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from app.core.validation import Input, Link, Name, SourceText
 
@@ -43,6 +44,26 @@ class JobImport(Input):
         return value
 
 
+class ManualImport(JobImport):
+    external_competition: bool = False
+
+    @model_validator(mode="after")
+    def check_access(self):
+        url = urlsplit(self.source_url)
+        if url.hostname != "piep.dgsc.go.cr":
+            return self
+        if url.path.strip("/").casefold() == "puestosvacantes" and not url.query and not url.fragment:
+            raise ValueError("Use a direct link to a specific external competition.")
+        text = " ".join((self.title + " " + self.description_text).casefold().split())
+        if not self.external_competition or re.search(
+            r"\b(concursos? internos?|ascensos? (directos?|en sustituci[oó]n)|promoci[oó]n interna|"
+            r"nombramientos? en sustituci[oó]n|solo (para )?personal interno|internal only|internal competition)\b",
+            text,
+        ):
+            raise ValueError("Only confirmed external PIEP competitions can be imported.")
+        return self
+
+
 class TrackingUpdate(Input):
     tracking_status: Tracking
 
@@ -57,6 +78,7 @@ class JobSummary(BaseModel):
     work_mode: Mode
     tracking_status: Tracking
     availability: Availability
+    availability_checked_at: datetime | None
     first_seen_at: datetime
     last_seen_at: datetime
     source_url: str

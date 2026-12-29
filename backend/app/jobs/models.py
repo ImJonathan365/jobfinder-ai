@@ -20,6 +20,7 @@ class Source(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     connector_type: Mapped[str]
     config_key: Mapped[str]
+    lever_location: Mapped[str | None]
     employer_id: Mapped[int | None] = mapped_column(ForeignKey("employers.id"))
     enabled: Mapped[bool] = mapped_column(default=False)
     access_status: Mapped[str] = mapped_column(default="unknown")
@@ -39,6 +40,7 @@ class Job(Base):
     work_mode: Mapped[str]
     description_text: Mapped[str]
     availability: Mapped[str] = mapped_column(default="unknown")
+    availability_checked_at: Mapped[datetime | None]
     tracking_status: Mapped[str] = mapped_column(default="new")
     first_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())

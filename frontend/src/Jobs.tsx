@@ -10,7 +10,7 @@ const statuses = ['new', 'saved', 'in_review', 'applied', 'interview', 'offer', 
 type Job = {
   id: number, title: string, employer: string, location: string, work_mode: string,
   tracking_status: string, availability: string, source: string, source_url: string,
-  first_seen_at: string, last_seen_at: string, score: number | null,
+  availability_checked_at: string | null, first_seen_at: string, last_seen_at: string, score: number | null,
   application_status: string | null,
 }
 type Detail = Job & {
@@ -25,13 +25,15 @@ function ImportForm({ onSave, cancel, setDirty }: Dirty & {
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [piep, setPiep] = useState(false)
   const [edited, setEdited] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     try {
       const data = Object.fromEntries(new FormData(event.currentTarget))
-      const result = await request<Detail>('/jobs/import', 'POST', data)
+      const result = await request<Detail>('/jobs/import', 'POST', piep
+        ? { ...data, external_competition: data.external_competition === 'on' } : data)
       setDirty(false)
       onSave(result.data, result.status === 201)
     } catch (err) { setError(message(err)) }
@@ -45,9 +47,17 @@ function ImportForm({ onSave, cancel, setDirty }: Dirty & {
       Importing the same listing updates its details and keeps your tracking status.</p>
     <fieldset className="fields" disabled={busy}>
       <label className="field sm:col-span-2">Original posting URL
-        <input name="source_url" type="url" required maxLength={2048} placeholder="https://" />
+        <input name="source_url" type="url" required maxLength={2048} placeholder="https://"
+          onChange={e => {
+            try { setPiep(new URL(e.target.value).hostname === 'piep.dgsc.go.cr') }
+            catch { setPiep(false) }
+          }} />
         <span className="text-xs text-muted">Use a direct HTTPS link without private tokens.</span>
       </label>
+      {piep && <label className="check sm:col-span-2">
+        <input type="checkbox" name="external_competition" required />
+        I verified this specific PIEP competition is open to external applicants. Internal postings are excluded.
+      </label>}
       <label className="field">Job title<input name="title" required maxLength={300} /></label>
       <label className="field">Employer<input name="employer" required maxLength={300} /></label>
       <label className="field">Location (optional)<input name="location" maxLength={300} /></label>
@@ -107,6 +117,7 @@ function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => 
         {error && <p role="alert">{error}</p>}
         <dl className="my-5 space-y-3 border-y border-line py-5 text-sm">
           {Object.entries({ Availability: label(job.availability),
+            ...(job.availability_checked_at ? { 'Board checked': localDate(job.availability_checked_at) } : {}),
             Imported: localDate(job.first_seen_at), Updated: localDate(job.last_seen_at),
             Revision: job.content_revision }).map(([key, value]) =>
             <div className="flex justify-between gap-2" key={key}><dt className="text-muted">{key}</dt><dd>{value}</dd></div>)}
@@ -189,7 +200,7 @@ export function Jobs({ setDirty }: Dirty) {
         <div className="relative max-w-xs">
           <p className="mb-3 text-xs font-bold tracking-widest text-forest uppercase">Costa Rica</p>
           <h2 className="text-3xl font-semibold tracking-tight">Save your first job</h2>
-          <p className="mt-3 leading-relaxed text-[#385951]">Paste a posting with Import job or open Discover to search Greenhouse boards.</p>
+          <p className="mt-3 leading-relaxed text-[#385951]">Paste a posting with Import job or open Discover to search employer boards.</p>
         </div>
       </section> :
       <section className="panel" aria-busy={loading}>
@@ -209,7 +220,7 @@ export function Jobs({ setDirty }: Dirty) {
           <input type="number" min={0} max={100} placeholder="Minimum fit (0–100)" aria-label="Minimum fit"
             value={filters.min_score} onChange={e => change({ min_score: e.target.value })} />
           <select aria-label="Source" value={filters.source} onChange={e => change({ source: e.target.value })}>
-            <option value="">All sources</option><Options values={['manual', 'greenhouse']} />
+            <option value="">All sources</option><Options values={['manual', 'greenhouse', 'lever', 'ashby']} />
           </select>
           <input placeholder="Employer" aria-label="Employer" value={filters.employer} onChange={e => change({ employer: e.target.value })} />
           <input placeholder="Location" aria-label="Location" value={filters.location} onChange={e => change({ location: e.target.value })} />

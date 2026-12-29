@@ -1,24 +1,34 @@
+import re
 from datetime import datetime
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import Database
 from app.core.validation import Input, Name
 from app.jobs.models import Employer, Source
-from app.sources import greenhouse
+from app.sources import boards, greenhouse
+from app.sources.public import BoardError
 from app.sources.service import board, read_board
 
 router = APIRouter(prefix="/api/v1/sources", tags=["sources"])
 
 
 class Register(Input):
-    connector_type: Literal["greenhouse"]
-    board_token: str = Field(pattern=greenhouse.TOKEN)
+    connector_type: boards.Connector
+    board_token: str = Field(pattern=boards.TOKEN)
     employer: Name
+    lever_location: str | None = Field(None, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f]+$")
+
+    @model_validator(mode="after")
+    def validate_board(self):
+        if self.connector_type == "greenhouse" and not re.fullmatch(greenhouse.TOKEN, self.board_token):
+            raise ValueError("Use a lowercase Greenhouse token.")
+        if self.lever_location and self.connector_type != "lever":
+            raise ValueError("The location filter requires Lever.")
+        return self
 
 
 class Review(Input):
@@ -34,6 +44,7 @@ class Board(BaseModel):
     connector_type: str
     board_token: str
     employer: str
+    lever_location: str | None
     enabled: bool
     access_status: str
     access_reviewed_at: datetime | None
@@ -52,7 +63,7 @@ class BoardList(BaseModel):
 def describe(source: Source, employer: str) -> Board:
     return Board(
         id=source.id, connector_type=source.connector_type, board_token=source.config_key,
-        employer=employer, enabled=source.enabled, access_status=source.access_status,
+        employer=employer, lever_location=source.lever_location, enabled=source.enabled, access_status=source.access_status,
         access_reviewed_at=source.access_reviewed_at, last_success_at=source.last_success_at,
         last_error=source.last_error, retry_after=source.retry_after,
     )
@@ -63,7 +74,7 @@ def list_boards(
     db: Database, limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
 ) -> BoardList:
     query = select(Source, Employer.display_name).join(Employer).where(
-        Source.connector_type == "greenhouse",
+        Source.connector_type.in_(boards.CONNECTORS),
     )
     rows = db.execute(query.order_by(Source.id.desc()).limit(limit).offset(offset))
     return BoardList(
@@ -84,7 +95,8 @@ def register(body: Register, db: Database) -> Board:
             db.add(employer)
             db.flush()
             source = Source(
-                connector_type="greenhouse", config_key=body.board_token,
+                connector_type=body.connector_type, config_key=body.board_token,
+                lever_location=body.lever_location,
                 employer_id=employer.id,
             )
             db.add(source)
@@ -110,7 +122,7 @@ def check_board(source_id: int, body: Review, db: Database) -> Board:
         raise HTTPException(400, "Confirm that this use of the board is permitted.")
     try:
         read_board(source_id, check=True)
-    except greenhouse.BoardError as exc:
+    except BoardError as exc:
         status = 429 if exc.code in ("cooldown", "rate_limited") else 503
         raise HTTPException(status, "Board check failed. " + exc.code.replace("_", " ").capitalize()) from None
     source = board(db, source_id)

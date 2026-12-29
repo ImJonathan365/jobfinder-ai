@@ -10,7 +10,7 @@ from app.core.database import Database
 from app.jobs.models import Employer, Job, Listing, Source
 from app.jobs.storage import store_listing
 from app.jobs.schemas import (
-    Availability, JobDetail, JobImport, JobList, JobSummary, Tracking, TrackingUpdate,
+    Availability, JobDetail, JobImport, JobList, JobSummary, ManualImport, Tracking, TrackingUpdate,
 )
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 summaries = (
     select(
         Job.id, Job.title, Employer.display_name.label("employer"), Job.location,
-        Job.work_mode, Job.tracking_status, Job.availability, Job.first_seen_at,
+        Job.work_mode, Job.tracking_status, Job.availability, Job.availability_checked_at, Job.first_seen_at,
         Job.last_seen_at, Listing.source_url, Source.connector_type.label("source"),
         current_score().label("score"),
         Application.status.label("application_status"),
@@ -49,7 +49,7 @@ def list_jobs(
     db: Database, q: str = Query("", max_length=300),
     employer: str = Query("", max_length=300), location: str = Query("", max_length=300),
     tracking_status: Tracking | None = None, availability: Availability | None = None,
-    source: Literal["manual", "greenhouse"] | None = None,
+    source: Literal["manual", "greenhouse", "lever", "ashby"] | None = None,
     sort: Literal["newest", "oldest", "score"] = "newest",
     min_score: int | None = Query(None, ge=0, le=100),
     limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
@@ -86,9 +86,10 @@ def list_jobs(
 
 
 @router.post("/import", responses={201: {"model": JobDetail}})
-def import_job(body: JobImport, response: Response, db: Database) -> JobDetail:
+def import_job(body: ManualImport, response: Response, db: Database) -> JobDetail:
+    post = JobImport.model_validate(body.model_dump(exclude={"external_competition"}))
     with db.begin():
-        job_id, action = store_listing(db, body)
+        job_id, action = store_listing(db, post)
         if action == "new":
             response.status_code = 201
         return detail(db, job_id)

@@ -1,8 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, label, message, type Page } from './api'
-import { Pagination } from './common'
+import { Options, Pagination } from './common'
+
+const hosts = { greenhouse: 'job-boards.greenhouse.io', lever: 'jobs.lever.co', ashby: 'jobs.ashbyhq.com' }
+const examples = [
+  { employer: 'Bluelight Consulting', type: 'lever', token: 'bluelightconsulting', location: 'San Jose, Costa Rica' },
+  { employer: 'Latin Top Jobs Group', type: 'lever', token: 'ltjgroup' },
+  { employer: 'JBS Dev', type: 'ashby', token: 'jbs-dev' },
+  { employer: 'SimSpace', type: 'ashby', token: 'simspace-corporation' },
+] as const
 
 type Board = {
+  connector_type: keyof typeof hosts, lever_location: string | null,
   id: number, employer: string, board_token: string, enabled: boolean,
   access_status: string, last_error: string | null, retry_after: string | null,
   last_success_at: string | null,
@@ -12,7 +21,7 @@ type Schedule = {
   timezone: string, run_timeout_seconds: number,
 }
 type Result = {
-  source_id: number, employer: string, board_token: string, status: string,
+  connector_type: string, source_id: number, employer: string, board_token: string, status: string,
   counts: Record<string, number>, error_code: string | null,
 }
 type Run = {
@@ -68,7 +77,7 @@ function Progress({ run }: { run: Run }) {
     </dl>
     {run.source_results.map(source => <div key={source.source_id} className="border-t border-line py-3 text-sm">
       <div className="flex justify-between gap-3">
-        <b className="wrap-anywhere">{source.employer} · {source.board_token}</b>
+        <b className="wrap-anywhere">{source.employer} · {label(source.connector_type)} · {source.board_token}</b>
         <span>{label(source.status)}</span>
       </div>
       <p className="mt-1 text-muted">{source.counts.discovered} found · {source.counts.new} new · {source.counts.updated} updated · {source.counts.unchanged} unchanged · {source.counts.filtered} filtered · {source.counts.failed} failed</p>
@@ -78,6 +87,10 @@ function Progress({ run }: { run: Run }) {
 }
 
 function Boards() {
+  const [kind, setKind] = useState<keyof typeof hosts>('greenhouse')
+  const [employer, setEmployer] = useState('')
+  const [token, setToken] = useState('')
+  const [location, setLocation] = useState('')
   const [page, setPage] = useState<Page<Board>>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -88,37 +101,62 @@ function Boards() {
   }
   useEffect(() => { void load() }, [])
 
-  async function update(path: string, method: string, body: unknown, form?: HTMLFormElement) {
+  async function update(path: string, method: string, body: unknown, review?: HTMLFormElement) {
     setBusy(true)
     setError('')
     try {
       await api('/sources' + path, method, body)
-      form?.reset()
+      review?.reset()
+      if (!path) { setToken(''); setEmployer(''); setLocation('') }
     } catch (err) { setError(message(err)) }
     finally { await load(path ? page?.offset : 0); setBusy(false) }
   }
 
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = Object.fromEntries(new FormData(event.currentTarget))
-    void update('', 'POST', { ...data, connector_type: 'greenhouse' }, event.currentTarget)
+    void update('', 'POST', {
+      connector_type: kind, employer, board_token: token,
+      lever_location: kind === 'lever' ? location.trim() || null : null,
+    })
   }
 
   return <section className="panel">
-    <h2 className="subheading">Greenhouse boards</h2>
-    <p className="subtitle">Enter the employer and the board token from its Greenhouse URL.
-      For job-boards.greenhouse.io/example, the token is “example”. New boards start disabled.</p>
-    <form onSubmit={add} className="my-6 grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
-      <label className="field">Employer<input name="employer" required maxLength={300} /></label>
-      <label className="field">Board token<input name="board_token" required pattern="[a-z0-9][a-z0-9_\-]{0,79}" /></label>
-      <button className="primary" disabled={busy}>Add board</button>
+    <h2 className="subheading">Employer boards</h2>
+    <p className="subtitle">Start with an employer where Costa Rica roles were found, or enter another board.
+      Examples only fill the form. Availability changes and new boards start disabled.</p>
+    <div className="mt-4 flex flex-wrap gap-2">
+      {examples.map(example => <button key={example.token} className="secondary" disabled={busy} onClick={() => {
+        setKind(example.type); setEmployer(example.employer); setToken(example.token)
+        setLocation('location' in example ? example.location : '')
+      }}>{example.employer}</button>)}
+    </div>
+    <form onSubmit={add} className="my-6">
+      <fieldset disabled={busy} className="grid items-end gap-3 sm:grid-cols-2">
+        <label className="field">Source
+          <select name="connector_type" value={kind} onChange={e => {
+            setKind(e.target.value as keyof typeof hosts); setToken(''); setLocation('')
+          }}><Options values={Object.keys(hosts)} /></select>
+        </label>
+        <label className="field">Employer<input name="employer" required maxLength={300}
+          value={employer} onChange={e => setEmployer(e.target.value)} /></label>
+        <label className="field">Board token
+          <input name="board_token" required maxLength={80} placeholder="example"
+            value={token} onChange={e => setToken(e.target.value)} />
+          <span className="text-xs text-muted wrap-anywhere">From {hosts[kind]}/example</span>
+        </label>
+        {kind === 'lever' && <label className="field">Exact Lever location (optional)
+          <input name="lever_location" maxLength={120} value={location} onChange={e => setLocation(e.target.value)} />
+          <span className="text-xs text-muted">Limits this board to one published location label.</span>
+        </label>}
+      </fieldset>
+      <button className="primary mt-4" disabled={busy}>Add board</button>
     </form>
     {error && <p role="alert">{error}</p>}
     {page?.items.map(board => <article key={board.id} className="border-t border-line py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 wrap-anywhere">
           <h3 className="font-semibold">{board.employer}</h3>
-          <p className="text-sm text-muted">{board.board_token} · {label(board.access_status)} · {board.enabled ? 'Enabled' : 'Disabled'}</p>
+          <p className="text-sm text-muted">{label(board.connector_type)} · {board.board_token}{board.lever_location && ' · ' + board.lever_location} · {label(board.access_status)} · {board.enabled ? 'Enabled' : 'Disabled'}</p>
         </div>
         {board.access_status === 'verified' && <button disabled={busy} className="secondary"
           onClick={() => update('/' + board.id, 'PATCH', { enabled: !board.enabled })}>
@@ -141,6 +179,18 @@ function Boards() {
       </form>}
     </article>)}
     {page && <Pagination data={page} change={load} />}
+    <details className="mt-4 border-t border-line pt-4">
+      <summary className="cursor-pointer font-semibold">Costa Rica · manual sources</summary>
+      <p className="subtitle">Review terms and eligibility on each site. Import permitted listings in Jobs.
+        For PIEP, confirm an external competition. Internal vacancies and promotions are excluded.</p>
+      <div className="mt-3 flex flex-wrap gap-4">
+        {Object.entries({
+          'Brete / ANE': 'https://www.brete.cr/', 'Civil Service': 'https://www.dgsc.go.cr/ingreso.html',
+          PIEP: 'https://piep.dgsc.go.cr/PuestosVacantes', UCR: 'https://rh.ucr.ac.cr/concursos-externos/',
+          'Grupo ICE': 'https://empleos.grupoice.com/',
+        }).map(([name, href]) => <a key={name} className="link" target="_blank" rel="noopener noreferrer" href={href}>{name}</a>)}
+      </div>
+    </details>
   </section>
 }
 
@@ -242,7 +292,7 @@ export function Discovery() {
           onClick={() => perform('/search-runs/' + run.id + '/cancel')}>Cancel search</button> :
         <button className="primary" disabled={busy} onClick={() => perform('/search-runs')}>Start search</button>}
     </div>
-    <p className="subtitle">Search selected Greenhouse boards for Costa Rica and worldwide remote roles.
+    <p className="subtitle">Search selected Greenhouse, Lever and Ashby boards for Costa Rica and worldwide remote roles.
       Searches save jobs without using Codex. Review each match in Jobs to request an assessment.</p>
     <div className="side search-tabs my-5">
       {['Search', 'Boards', 'Schedule', 'History'].map(name =>

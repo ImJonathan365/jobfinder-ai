@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import engine
 from app.jobs.models import Source
 from app.search.service import ZONE, daily_trigger, queue_run, recover
-from app.sources import greenhouse
+from app.sources import greenhouse, public
 from tests.test_workspace import call
 
 
@@ -31,7 +31,7 @@ class ConnectorTests(TestCase):
                 greenhouse.fetch("test/../../other")
 
     def test_redirects_limits_and_malformed_payloads(self):
-        with patch.object(greenhouse, "BoardConnection") as connection:
+        with patch.object(public, "BoardConnection") as connection:
             response = connection.return_value.getresponse.return_value
             for status, code in [(302, "access_blocked"), (403, "access_blocked"),
                                  (429, "rate_limited"), (503, "provider_unavailable")]:
@@ -45,13 +45,17 @@ class ConnectorTests(TestCase):
             response.headers.get_content_type.return_value = "application/json"
             for payload, code in [(b'{"jobs":[],"meta":{"total":4}}', "incomplete_response"),
                                   (b'bad', "invalid_response"),
-                                  (b'a' * (greenhouse.MAX_BYTES + 1), "response_too_large")]:
+                                  (b'a' * (public.MAX_BYTES + 1), "response_too_large")]:
                 response.read1.side_effect = [payload, b""]
                 with self.assertRaisesRegex(greenhouse.BoardError, code):
                     greenhouse.fetch("fixture")
+            response.length = 1
+            response.read1.side_effect = [b'{"jobs":[]}', b""]
+            with self.assertRaisesRegex(public.BoardError, "incomplete_response"):
+                greenhouse.fetch("fixture")
             connection.return_value.request.assert_called_with(
                 "GET", "/v1/boards/fixture/jobs?content=true",
-                headers={"Accept": "application/json", "User-Agent": "JobFinderAI/0.3 (personal search)"},
+                headers={"Accept": "application/json", "User-Agent": "JobFinderAI/0.7 (personal search)"},
             )
 
     def test_no_schedule_replay(self):
