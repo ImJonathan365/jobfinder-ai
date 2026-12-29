@@ -76,6 +76,7 @@ See [Deployment](docs/DEPLOYMENT.md) for health checks, migration behavior, back
 - [Database](docs/DATABASE.md): proposed PostgreSQL schema and relationships.
 - [API](docs/API.md): REST contract.
 - [AI integration](docs/AI_INTEGRATION.md): provider interface and Codex constraints.
+- [OpenAI proposal](docs/OPENAI_PROPOSAL.md) covers estimated costs and acceptance tests for an optional provider.
 - [Deployment](docs/DEPLOYMENT.md): container lifecycle, security, and persistence.
 - [Roadmap](docs/ROADMAP.md): implementation sequence and acceptance criteria.
 

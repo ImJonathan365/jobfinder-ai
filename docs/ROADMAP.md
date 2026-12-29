@@ -20,6 +20,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Final Ollama trial (2026-12-28).** The [4B pilot](OLLAMA_PILOT.md#final-4b-results) stopped during the seventh of the same ten postings due to host memory pressure. Six responses completed, two passed backend checks and 13/18 expected qualifications matched. Even a perfect remainder could not reach the required 27/29. The injection case was not reached. Phase 4 remains incomplete and AI stays disabled. No further model downloads are planned.
 
+**Phase 4 provider review (2026-12-28).** Claude Code did not pass the subscription eligibility review. No CLI test or authentication took place. The [OpenAI pilot proposal](OPENAI_PROPOSAL.md) includes estimated costs and acceptance criteria. Implementation and paid usage remain pending approval.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |

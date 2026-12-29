@@ -84,9 +84,9 @@ The provider does inference only; the application computes normalized score, det
 - [Qwen3 1.7B](https://ollama.com/library/qwen3) occupies approximately 1.4 GB on disk. The registry reported 1,359,292,957 bytes of layers. Model size excludes runtime memory and context cache. Any larger model requires owner approval and fresh capacity and accuracy measurements.
 - Keep the [local-only settings](https://docs.ollama.com/faq) and the isolated network for any further trial. Require human review, reject oversized inputs and never fall back to a cloud provider automatically.
 
-**ClaudeCodeProvider** is an optional future adapter only. Review the [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) for non-interactive mode, `--tools ""`, restricted settings, structured output and session persistence. Bare mode alone leaves built-in tools available. Verify effective permissions, automatic context loading, MCP and hooks, credential isolation, cancellation, billing and usage rights with synthetic fixtures before requesting activation. No implementation, installation or subscription is planned in this phase.
+**ClaudeCodeProvider** was screened out before installation under the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) and [consumer eligibility requirements](https://www.anthropic.com/legal/consumer-terms). No account was accessed. Isolation, subscription billing, live output and performance remain untested.
 
-**OpenAIProvider** remains an optional separately billed alternative requiring explicit approval.
+**OpenAIProvider** remains an optional separately billed alternative. See the [cost estimate and proposed acceptance tests](OPENAI_PROPOSAL.md). No real API requests or changes to the runtime provider are authorized.
 
 ## Authentication inside Docker
 
