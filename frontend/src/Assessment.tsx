@@ -129,7 +129,7 @@ export function Assessment({ jobId }: { jobId: number }) {
     </div>
     {provider && <p className="subtitle">{provider.enabled
       ? provider.auth === 'fixture' ? 'Offline test fixture' : 'Codex subscription connected · ' + provider.model
-      : <>Start <code>bash scripts/codex-bridge.sh --live</code> in a terminal and refresh to assess this job.</>}</p>}
+      : <>Run <code>sh jobfinder.sh ai</code> in a terminal and refresh to assess this job.</>}</p>}
     {active && <div className="record flex items-center justify-between gap-3">
       <span role="status">{label(active.status)} assessment…</span>
       <button className="secondary" disabled={busy || active.status === 'cancelling'} onClick={() => act(async () => {

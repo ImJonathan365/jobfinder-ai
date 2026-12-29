@@ -179,6 +179,12 @@ The [owner-authorized pilot](CODEX_PILOT.md) passed on 2026-12-29 with 10/10 val
 
 The same launch session and combined ten-request limit cover [bilingual drafting](CV_WORKFLOW.md). Only the provider can choose the fixed [CV schema](../runner/resume.json). The runner aliases the fact IDs before sending and restores them on return. The backend checks references, duplicate entries and numeric evidence. The owner checks translations and the meaning of each claim before rendering. Contact fields, repository links, templates, generated files, the evaluation score and full assessment reports stay local. Free text can still contain identifying details.
 
+### MVP quota review
+
+Manual and daily searches only collect listings. They do not open the bridge, assess a batch, generate a CV or submit applications. Review one job at a time. Use the latest current evaluation and existing draft before requesting another generation. Editing, compiling, downloading, approval and manual tracking stay local. Changes to the job or confirmed facts may invalidate earlier results. A fresh CV can reuse current requirement excerpts without triggering another assessment.
+
+The earlier [ten assessments](CODEX_PILOT.md) moved the reported five-hour window from 73% to 77% used. [Two CV drafts](CV_WORKFLOW.md#verification-on-2026-12-29) moved it from 51% to 52% in their own run. These rounded figures include shared activity and cannot predict the cost of the next job. Starting a new bridge does not reset account usage. No subscription calls were needed for phase 6. There is no exact in-app quota meter, unattended inference queue or automatic resume on window reset. Revisit consent, per-run budgets and reliable usage reporting before considering automatic assessments.
+
 ## CLI execution
 
 For initial synthetic smoke testing only, the documented read-only invocation shape is:
@@ -195,7 +201,7 @@ This example illustrates flags, not the final security configuration. The runner
 
 **Real data safety gate:** ordinary read-only is not enough to keep sensitive readable files private. Use a runner-owned, restrictive named permission profile (currently beta), minimal filesystem allowlist and explicit deny-read on credential/config/private paths, with command network disabled. Verify actual enforcement with a synthetic secret marker and attempted reads/writes/network calls. Named permission profiles and `--sandbox` legacy options do not compose; select the profile in trusted configuration, do not use `--ignore-user-config` with a required config profile. Confirm tools cannot read credentials or process secrets through filesystem/proc/other channels. Do not mount the host workspace, DB, generated files, Docker socket or unrelated secrets. If sandbox enforcement fails in Docker, stop and leave AI integration disabled until a safer supported configuration is approved; no privileged mode, no unrestricted sandbox fallback. The CLI itself must reach OpenAI for inference/authentication; the model's command environment must not have network access.
 
-Runner interface (internal, non-published): start a fixed operation by ID with validated payload; poll status/result; cancel by ID. Phase 5 accepts only `evaluate_job` and `draft_resume` with fixed schemas, rejects arbitrary prompts/commands/flags/model identifiers and serializes execution. Use an internal shared secret and strict request limits, configured separately from the Codex credentials. Runner stores no domain state; backend holds persistent operation status.
+The MVP bridge uses private standard input and output. It accepts only `evaluate_job` and `draft_resume` with fixed schemas and serial execution. The backend owns status, polling, cancellation and persistence. The runner has no domain database or HTTP listener.
 
 ## Structured output and untrusted data
 
@@ -209,5 +215,5 @@ Runner interface (internal, non-published): start a fixed operation by ID with v
 
 - Future opt-in search assessment would be sequential. Proposed defaults: 30 AI calls per search, 120-second timeout per invocation, 60-minute total run budget. Make limits configurable without unlimited defaults. Cache successful assessments by job content, profile facts/revision, provider/effective model, schema, rubric and prompt version; changing inputs invalidates cache.
 - On cancellation, backend sends a cancel signal to the runner and stops queueing new requests. Runner owns its subprocess, starts a separate process group/session, sends termination, waits briefly (proposed five seconds), then force-kills the remaining group if needed and reaps it. Also enforce timeout and kill on shutdown; use an init process for child reaping. Treat remote usage already incurred as non-refundable and do not promise cancellation of work already accepted by the remote service.
-- Retry only bounded transient failures with exponential delay and jitter (at most one retry for a transient request, within remaining budget). Never retry auth errors, exhausted quota, unsafe/invalid results indefinitely, or external application actions. Preserve discovered jobs and leave unassessed items available for a later manual run.
+- The MVP makes no application-level model retries. Preserve discovered jobs and leave unassessed items available for a later manual run.
 - Run integration checks with synthetic profile facts, first against a fake provider and then against actual CLI. Explicitly test a prompt-injection example, malformed output, timeout, quota response, process-tree cancellation and credential isolation. Passing an actual CLI smoke test is an acceptance gate, not assumed by reading documentation.

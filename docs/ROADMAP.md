@@ -4,7 +4,7 @@
 
 Implement vertical slices in order. Each phase must boot through Docker Compose, have tests and user-visible validation before proceeding. Use practical acceptance criteria rather than a large up-front framework. No code is authorized by this design document.
 
-**Current status (2026-12-29).** Phases 1–5 are complete. Phase 6 (application tracking and release) awaits owner approval. The following chronological record includes earlier experiments and superseded blockers.
+**Current status (2026-12-29).** Phases 1–6 are complete. The local MVP is ready for owner review. Phase 7 and subsequent work require separate approval. The following chronological record includes earlier experiments and superseded blockers.
 
 **Phase 1 verification (2026-12-28).** The Compose build passed three frontend tests and the TypeScript check. Five integration tests passed against PostgreSQL. An empty database migrated to `0001_foundation` and retained the same cluster ID and revision row after `down` and a rebuild. Both services became healthy, with only `127.0.0.1:8000` published. Stopping PostgreSQL returned 503 from readiness while liveness stayed at 200. Restarting the database restored readiness. The compiled UI loaded and refreshed against both endpoints in a temporary jsdom container.
 
@@ -37,6 +37,8 @@ The build passed TypeScript and six frontend tests. The isolated Compose stack p
 **Phase 5 verification (2026-12-29).** The [bilingual workflow](CV_WORKFLOW.md) passed 42 backend tests, seven offline bridge tests, six frontend tests and the TypeScript build. The compiled UI in jsdom exercised Spanish drafting, editing, HTML preview, the PDF frame URL, both downloads, approval and cache reuse. Tests extracted accented text in reading order, checked separate letters in common ligatures, blocked unsafe input and preserved a successful PDF after a failed revision. The browser's native PDF viewer and third-party ATS products were not visually tested.
 
 The [two live synthetic drafts](CV_WORKFLOW.md#verification-on-2026-12-29) each produced a one-page PDF and passed text checks without a paid fallback. A separate synthetic pair survived container replacement with private permissions and matching digests. The main database now runs `0005_resumes`. No real applicant data entered the tests.
+
+**Phase 6 verification (2026-12-29).** Manual tracking, dated notes, CV references, searchable records and activity history are available at `0006_applications`. The [MVP release check](MVP_VERIFICATION.md) passed six frontend tests, 46 backend tests and seven offline Podman integration tests. Chromium displayed the saved PDF and exercised the full synthetic workflow. Restart and restoration to a fresh project preserved records and matching files. Routine cleanup removed test services and networks. Destructive reset was simulated only. No automatic submission or unattended assessment is enabled.
 
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |

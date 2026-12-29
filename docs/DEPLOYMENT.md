@@ -4,7 +4,7 @@
 
 Use Docker Engine 28+ and the Compose plugin on Linux. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required.
 
-Phase 5 uses Compose for `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. The optional assessment runner uses rootless Podman. The x86-64 image includes Tectonic and pre-cached layout resources.
+The MVP uses Compose for `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. The optional assessment runner uses rootless Podman. The x86-64 image includes Tectonic and pre-cached layout resources.
 
 | Service | Purpose | Host ports | Data |
 | --- | --- | --- | --- |
@@ -41,7 +41,9 @@ Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header
 
 ## Local commands
 
-Run from the repository root. Rebuild after editing source files or tests.
+For daily use, run `sh jobfinder.sh start` from the repository root. It runs setup, starts Compose, waits for health and prints the local address. Run `sh jobfinder.sh status` to check both services and the bridge. Starting the app does not start Podman or call the model. Rebuild explicitly after changing source files or tests.
+
+After [personal sign-in](AI_INTEGRATION.md#authentication-in-rootless-podman), run `sh jobfinder.sh ai` in a separate terminal when needed. Wait for the ready message. Close that session with Ctrl+C before stopping or backing up. The runner exits on disconnection and has no published port. The optional AI session never starts on boot. `sh jobfinder.sh stop` stops both Compose services, leaving containers and named volumes in place. The underlying Compose commands are below.
 
 ```bash
 # First start
@@ -74,7 +76,9 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
 
 If readiness fails, inspect `docker compose ps` and the app logs. Check secret ownership, database settings and the packaged migration version before restarting. Never reset a volume to fix a failed migration.
 
-**Destructive reset requires a verified backup and explicit decision.** `docker compose down --volumes --remove-orphans --rmi local` removes project-owned named and anonymous volumes, including profiles, job history and generated CVs. External volumes, Podman storage, local secret files and host backups remain separate. Do not run this for routine rebuilds.
+**Resource removal.** Close the AI terminal. Check `podman ps` and `docker compose ps`. Use `docker compose down` to remove the current project's containers and networks. Verify with `docker compose ps -a` and `docker volume ls`. The app image, named volumes, Podman account, local secrets and backups survive. Separate projects can have similarly named resources. Never use a system-wide prune.
+
+**Destructive reset.** Verify a trusted restore first. Check the exact project and both volumes with `docker compose config --volumes` and `docker compose --dry-run down --volumes`. The dry run may print “Removed” for simulated actions. Only with explicit owner approval for permanent deletion would `docker compose down --volumes` remove that project's database and CV volumes. This does not remove Podman credentials or host files. No launcher performs this reset.
 
 ## Isolated integration tests
 
@@ -88,36 +92,37 @@ docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml dow
 
 ## PostgreSQL and artifact backups
 
-Phase 5 stores profile, job, template, board, search, assessment and CV revision records in PostgreSQL. Back up the artifacts volume with the database. Stop the bridge before maintenance. Skip future submission steps. Keep the Podman authentication volume separate and use personal sign-in on a fresh host.
+Use `sh jobfinder.sh backup` with both services running, after finishing active work and closing the AI session. The script pauses the app to prevent writes, dumps PostgreSQL, archives the artifacts volume, checks both archive listings and writes SHA-256 checksums. It attempts to restart the app even on failure. Check the exit status and `sh jobfinder.sh status`. Discard incomplete backup sets. Searches scheduled during downtime are skipped.
 
-Use PostgreSQL's bundled `pg_dump`/`pg_restore` clients from the same pinned image. The DB service will set `POSTGRES_USER` and `POSTGRES_DB` to its configured local values (password via secret). A consistent personal backup should contain both the database archive and artifact volume; stop app to avoid concurrent writes or wait for current work to finish. Do not back up auth files by default; reauthenticate after restore.
+Keep all three files in the reported private directory together. The database includes profile history, notes, applications, search and evaluation records. PDF and TeX files include contact details. Checksums detect accidental changes. They provide no encryption or authentication. Protect and encrypt off-device copies. The archive excludes host configuration, database passwords and the Podman session. Keep the original secrets safe. Use personal sign-in when moving to a fresh host.
 
-Example with one consistent backup timestamp/path:
+### Restore to a fresh project
 
-```bash
-umask 077
-mkdir -p backups
-docker compose stop app
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > backups/jobfinder.dump
-docker compose run --rm -T --no-deps --entrypoint tar app -C /data/artifacts -czf - . > backups/artifacts.tar.gz
-docker compose exec -T db pg_restore -l < backups/jobfinder.dump
-tar -tzf backups/artifacts.tar.gz
-docker compose start app
-```
-
-Save each backup pair under a new private dated directory in regular use; check command exit codes, archive listings and file sizes before proceeding. Store backups outside Docker and version control; encrypt/protect as needed. The example uses host tar only to inspect an archive; all app dependencies remain containerized.
-
-Restore into a **fresh empty project/database and artifact volume**, not the running original. Preserve the existing stack/backup until validated. Recreate roles/DB settings with Compose; use a compatible application/database version. Start only the fresh DB (with separately configured project name/port if testing alongside original) before app migrations; then:
+Use a trusted backup, compatible code and PostgreSQL image. On the same host, close the bridge and stop the original services to release port 8000. Keep the original volumes. On a new host run `sh setup.sh` first. Use a new Compose project name and check for existing resources before proceeding. Review any enabled schedules before leaving a recovered app running.
 
 ```bash
-docker compose up -d db
-# Wait for db health before restoring.
-docker compose exec -T db sh -c 'pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backups/jobfinder.dump
-docker compose run --rm -T --no-deps --entrypoint tar app -C /data/artifacts -xzf - < backups/artifacts.tar.gz
-docker compose up -d app
+# From the repository root. Replace the example backup directory.
+sh jobfinder.sh stop
+(
+  set -eu
+  backup=backups/REPLACE_WITH_BACKUP_DIRECTORY
+  (cd "$backup" && sha256sum -c SHA256SUMS)
+  export COMPOSE_PROJECT_NAME=jobfinder-recovery-$(date -u +%Y%m%d%H%M%S)
+  echo "Recovery project $COMPOSE_PROJECT_NAME"
+  volumes=$(docker volume ls -q --filter "name=^${COMPOSE_PROJECT_NAME}_")
+  test -z "$volumes"
+  test -z "$(docker compose ps -aq)"
+  docker compose build app
+  docker compose up -d --wait db
+  docker compose exec -T db sh -c 'pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$backup/jobfinder.dump"
+  docker compose run --rm -T --no-deps --entrypoint tar app --no-same-owner --no-overwrite-dir -C /data/artifacts -xzf - < "$backup/artifacts.tar.gz"
+  docker compose up -d --wait app
+  docker compose exec -T app alembic current
+  sh jobfinder.sh status
+)
 ```
 
-Restore only trusted backups with expected relative paths; ensure correct artifact volume ownership. Validate DB schema, profile and history, artifact counts and PDF previews. Reauthenticate Codex. Before starting the restored app, ensure the deployment-level `AUTO_SUBMIT_ALLOWED=false` override is in effect (the default). Reset/revoke imported automatic policies and explicitly re-confirm them before re-enabling sending. In-place destructive restoration is not the default workflow.
+Check the restored UI, profile, job, assessment, CV preview, both downloads and application events. Compare file digests with known originals. The subshell leaves the recovered project running but restores the original shell environment. Use `docker compose -p RECOVERY_PROJECT down` with the printed name to stop the recovery stack before `sh jobfinder.sh start` on the original. Keep using the recovered project name explicitly if continuing from it. Never restore into a partially populated database. See the [MVP recovery drill](MVP_VERIFICATION.md).
 
 ## Verified references
 

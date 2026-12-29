@@ -33,3 +33,5 @@ The explicitly authorized [subscription check](../backend/tests/resume_pilot.py)
 | Spanish | 3 | 1 | 3.479 | 4,542 | 82 |
 
 The shared five-hour window moved from 51% to 52% used. Weekly usage stayed at 39%. Rounded account observations do not give an exact per-document cost. The opt-in command `bash scripts/codex-bridge.sh --cv-pilot` consumes included subscription quota and requires the isolated test stack. It is separate from routine tests. The two examples verify execution on this fixture. Translation accuracy and ATS compatibility require review on each new document.
+
+During [phase 6](MVP_VERIFICATION.md), Chromium 159 displayed the Spanish PDF in its native viewer on the running site and again after recovery. Both browser downloads matched the restored artifacts byte for byte. The mobile-width check covered the tracker. Other PDF viewers and commercial ATS products remain unverified.

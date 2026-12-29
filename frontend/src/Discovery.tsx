@@ -242,7 +242,8 @@ export function Discovery() {
           onClick={() => perform('/search-runs/' + run.id + '/cancel')}>Cancel search</button> :
         <button className="primary" disabled={busy} onClick={() => perform('/search-runs')}>Start search</button>}
     </div>
-    <p className="subtitle">Search selected Greenhouse boards for Costa Rica and explicitly worldwide remote roles.</p>
+    <p className="subtitle">Search selected Greenhouse boards for Costa Rica and worldwide remote roles.
+      Searches save jobs without using Codex. Review each match in Jobs to request an assessment.</p>
     <div className="side search-tabs my-5">
       {['Search', 'Boards', 'Schedule', 'History'].map(name =>
         <button key={name} aria-pressed={name === tab} onClick={() => {

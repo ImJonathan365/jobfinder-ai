@@ -216,7 +216,7 @@ export function Resumes({ job, back, setDirty }: Props) {
         </label>
         <button className="primary" onClick={() => review()}>Review draft input</button>
       </fieldset>
-      <p className="subtitle">Use confirmed profile records and the latest assessment when available. Start <code>bash scripts/codex-bridge.sh --live</code> for new drafts.</p>
+      <p className="subtitle">Use confirmed profile records and the latest assessment when available. Run <code>sh jobfinder.sh ai</code> for new drafts.</p>
       {inputs && <div className="record">
         <h2 className="subheading">{parent ? 'Regenerate' : 'Draft'} in {inputs.data.language === 'es' ? 'Spanish' : 'English'}</h2>
         <p className="subtitle">{inputs.evaluation_id ? 'Using requirements from the current assessment.' : 'Using the job description.'}
