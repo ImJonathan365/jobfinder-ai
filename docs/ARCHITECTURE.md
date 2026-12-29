@@ -5,7 +5,7 @@
 - Use one FastAPI application for domain logic and one PostgreSQL database. Keep modules in one deployable codebase; do not introduce microservices, Redis, Celery, Kubernetes, or event brokers.
 - Build the React SPA with Vite in a Docker build stage and serve it from FastAPI (same origin). Use Vite's proxy only in an optional development override.
 - Run a single Uvicorn worker in normal use. Start APScheduler and a bounded background task manager in the FastAPI lifespan; use ordinary REST polling for progress, not WebSockets or a distributed queue.
-- Run only the Codex adapter in rootless Podman. The owner approved this exception after the Docker sandbox failed and the same image passed the Podman isolation probe. A [local launcher](AI_INTEGRATION.md#offline-bridge) connects the two processes over anonymous pipes. No database, CV files, host workspace or engine sockets in the runner. The application and PostgreSQL stay in Compose. For [account operations](AI_INTEGRATION.md#authentication-in-rootless-podman), an ephemeral Podman helper enforces the destination allowlist outside the runner. The helper never mounts the credential store.
+- Run only the Codex adapter in rootless Podman. The owner approved this exception after the Docker sandbox failed and the same image passed the Podman isolation probe. A [local launcher](AI_INTEGRATION.md#live-assessments) connects the two processes over anonymous pipes. No database, CV files, host workspace or engine sockets in the runner. The application and PostgreSQL stay in Compose. For [account operations and inference](AI_INTEGRATION.md#authentication-in-rootless-podman), an ephemeral Podman helper enforces the destination allowlist outside the runner. The helper never mounts the credential store.
 - Use synchronous SQLAlchemy 2.x sessions scoped to a request or short background operation. Run blocking I/O off the event loop. Commit per batch/item; never hold a DB transaction across a network or AI call.
 
 ## Components
@@ -38,7 +38,7 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `applications` | Company policy, review, authorized submission, status and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Target directory layout. Phase 3 includes the SPA, core, profile, jobs, sources and search modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
+Target directory layout. Phase 4 includes the SPA, core, profile, jobs, sources, search and assessment modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
 
 ```text
 frontend/src/{api,components,features,pages}/
@@ -54,7 +54,13 @@ compose.yaml
 
 Each feature owns its routes, domain/service logic, schemas, and persistence models where useful. Shared DB infrastructure and dependency injection are sufficient; do not add generic repository layers for simple CRUD.
 
+## Assessment workflow
+
+A user selects one saved job, reviews its reduced input, then explicitly requests assessment. FastAPI checks the revision hash and cache. A single worker persists progress and sends the bounded request through the local bridge. The runner checks the subscription, applies the fixed schema and returns evidence references. FastAPI validates the response, scores it locally and saves the result. Closing the launcher disables new assessments. History remains available.
+
 ## Search workflow
+
+The diagram includes a future opt-in assessment loop. Phase 4 keeps model requests separate from discovery and scheduling.
 
 ```mermaid
 sequenceDiagram
@@ -95,7 +101,7 @@ On 2026-12-28 the pilot read the public Greenhouse board once in Compose. No cre
 
 The Greenhouse adapter accepts a board token only and uses a fixed HTTPS endpoint. It checks public IPs before connecting, pins the chosen address for that connection, validates the TLS hostname, and rejects redirects. The adapter caps each response at 8 MiB and 5,000 postings, requires JSON and checks the reported total when present. HTTP reads have a six-second socket timeout and a twelve-second elapsed-time check during streaming. Requests are sequential with no immediate retry. A rate limit creates a persistent cooldown using Retry-After or a 15-minute fallback. Access denials, redirects and unexpected content types disable the board.
 
-The worker records the chosen boards and profile revision, then fetches each board outside a DB transaction. It converts description HTML to plain text and checks the location label locally. Prospect forms, unmatched locations and repeated IDs in the response count as filtered. It commits batches of up to 25 records. Cancellation is cooperative between postings and after an in-flight read. Board errors preserve completed work. Presence or absence in this pilot does not independently verify availability. Profile-based assessment and CV generation are deferred.
+The worker records the chosen boards and profile revision, then fetches each board outside a DB transaction. It converts description HTML to plain text and checks the location label locally. Prospect forms, unmatched locations and repeated IDs in the response count as filtered. It commits batches of up to 25 records. Cancellation is cooperative between postings and after an in-flight read. Board errors preserve completed work. Presence or absence in this pilot does not independently verify availability. Each saved result can be assessed individually. CV generation is deferred.
 
 | Source | Discovery proposal | Submission feasibility |
 | --- | --- | --- |

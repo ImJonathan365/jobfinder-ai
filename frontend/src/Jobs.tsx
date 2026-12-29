@@ -2,19 +2,20 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, label, localDate, message, modes, request, type Page } from './api'
 import { canLeave, Options, Pagination } from './common'
 import { Landscape } from './Landscape'
+import { Assessment } from './Assessment'
 
 const statuses = ['new', 'saved', 'in_review', 'applied', 'interview', 'offer', 'rejected', 'not_interested', 'archived']
 type Job = {
   id: number, title: string, employer: string, location: string, work_mode: string,
   tracking_status: string, availability: string, source: string, source_url: string,
-  first_seen_at: string, last_seen_at: string,
+  first_seen_at: string, last_seen_at: string, score: number | null,
 }
 type Detail = Job & {
   description_text: string, content_revision: number,
   listings: Pick<Job, 'source' | 'source_url'>[],
 }
 type Dirty = { setDirty: (value: boolean) => void }
-const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', source: '', sort: 'newest' }
+const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', source: '', min_score: '', sort: 'newest' }
 
 function Original({ job }: { job: Pick<Job, 'source_url'> }) {
   return <a className="link" href={job.source_url} target="_blank" rel="noopener noreferrer">
@@ -87,6 +88,7 @@ function JobDetails({ initial, back }: { initial: Detail, back: () => void }) {
         <p className="mb-2 font-semibold text-forest">{job.employer}</p>
         <h1 className="title">{job.title}</h1>
         <p className="subtitle">{job.location || 'Location unspecified'} · {label(job.work_mode)} work mode</p>
+        <Assessment jobId={job.id} />
         <h2 className="subheading mt-7 mb-4 border-t border-line pt-6">Job description</h2>
         <p className="leading-7 whitespace-pre-wrap">{job.description_text}</p>
       </article>
@@ -191,12 +193,15 @@ export function Jobs({ setDirty }: Dirty) {
           <select aria-label="Tracking status" value={filters.tracking_status} onChange={e => change({ tracking_status: e.target.value })}>
             <option value="">All statuses</option><Options values={statuses} />
           </select>
-          <select aria-label="Sort by date" value={filters.sort} onChange={e => change({ sort: e.target.value })}>
+          <select aria-label="Sort jobs" value={filters.sort} onChange={e => change({ sort: e.target.value })}>
             <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+            <option value="score">Best fit first</option>
           </select>
           <button className="secondary" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'Filters'}</button>
         </div>
-        {more && <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        {more && <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <input type="number" min={0} max={100} placeholder="Minimum fit (0–100)" aria-label="Minimum fit"
+            value={filters.min_score} onChange={e => change({ min_score: e.target.value })} />
           <select aria-label="Source" value={filters.source} onChange={e => change({ source: e.target.value })}>
             <option value="">All sources</option><Options values={['manual', 'greenhouse']} />
           </select>
@@ -217,6 +222,7 @@ export function Jobs({ setDirty }: Dirty) {
             <p className="mt-1 text-xs text-muted">{label(job.source)} · {localDate(job.last_seen_at)} · Availability {job.availability}</p>
           </div>
           <div className="flex items-center gap-5">
+            {job.score != null && <span className="text-sm font-semibold text-forest">{job.score}/100 fit</span>}
             <span className="status" data-status={job.tracking_status}>{label(job.tracking_status)}</span>
             <Original job={job} />
           </div>

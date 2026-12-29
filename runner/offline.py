@@ -62,6 +62,14 @@ class Responses(Fixture):
                 "fact_ids": [], "rationale": "Transport test only",
             }],
         }
+        if description == "Python is required. SQL is a plus.":
+            result["requirements"] = [
+                {"excerpt": "Python is required.", "category": "mandatory", "status": "met",
+                 "fact_ids": ["F1"], "rationale": "Synthetic confirmed skill."},
+                {"excerpt": "SQL is a plus.", "category": "desirable", "status": "unknown",
+                 "fact_ids": [], "rationale": "No SQL evidence."},
+            ]
+            result["uncertainties"] = ["Verify SQL experience."]
         answer["content"][0]["text"] = "{" if description == "Fixture malformed" else json.dumps(result)
         self.respond(answer, 1)
 

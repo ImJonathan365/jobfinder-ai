@@ -4,18 +4,18 @@
 
 Use Docker Engine 28+ and the Compose plugin on Linux. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required.
 
-Phase 3 runs only `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. Artifact storage, TeX and runner in the target topology below are deferred.
+Phase 4 uses Compose for `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. The optional assessment runner uses rootless Podman. Artifact storage and TeX are deferred.
 
 | Service | Purpose | Host ports | Data |
 | --- | --- | --- | --- |
-| `app` | FastAPI, React static build, APScheduler, Tectonic | `127.0.0.1:8000:8000` only | `artifacts:/data/artifacts`; DB credential secret |
+| `app` | FastAPI, React static build, APScheduler | `127.0.0.1:8000:8000` only | DB credential secret |
 | `db` | PostgreSQL 17 | None | `pgdata:/var/lib/postgresql/data`; DB credential secret |
-| Codex runner (rootless Podman only) | Pinned official Codex CLI, offline integration and separate account commands | None | Disposable CLI home, dedicated Podman volume for subscription credentials |
-| Codex TLS helper (temporary rootless Podman container) | Restricted HTTPS tunnels for account checks and sign-in | None | Socket volume only |
+| Codex runner (rootless Podman only) | Pinned official Codex CLI, subscription assessments, offline tests and account commands | None | Disposable CLI home, dedicated Podman volume for subscription credentials |
+| Codex TLS helper (temporary rootless Podman container) | Restricted HTTPS tunnels for account checks, sign-in and assessment | None | Socket volume only |
 
-Build the frontend in a Node build stage; copy only compiled assets into a slim Python/Debian runtime alongside pinned Python dependencies and Tectonic. Use a separate lean runner image. Pre-cache the chosen Tectonic support bundle and verify offline rendering. Use official PostgreSQL image and pinned major/patch tags (review changes before upgrading); a new major may change storage paths and needs a migration/restore plan.
+Build the frontend in a Node build stage; copy only compiled assets into a slim Python/Debian runtime alongside pinned Python dependencies. Use a separate lean runner image. For phase 5, add Tectonic, pre-cache the chosen Tectonic support bundle and verify offline rendering. Use official PostgreSQL image and pinned major/patch tags (review changes before upgrading); a new major may change storage paths and needs a migration/restore plan.
 
-Use the internal Docker network for app/db. The [offline Codex bridge](AI_INTEGRATION.md#offline-bridge) uses two anonymous pipes. The runner has no external interface, published port, engine socket, shared host directory or database access. Only the isolated test stack can submit synthetic evaluations. The separate [account launcher](AI_INTEGRATION.md#authentication-in-rootless-podman) temporarily starts a credential-free TLS helper using Podman's rootless pasta network. It requires no changes to Compose or host security settings.
+Use the internal Docker network for app/db. The [Codex bridge](AI_INTEGRATION.md#live-assessments) uses two anonymous pipes. The runner has no external interface, published port, engine socket, shared host directory or database access. The regular app accepts reviewed assessments while `bash scripts/codex-bridge.sh --live` runs. Test modes are confined to the isolated Compose project. The separate [account launcher](AI_INTEGRATION.md#authentication-in-rootless-podman) temporarily starts a credential-free TLS helper using Podman's rootless pasta network. It requires no changes to Compose or host security settings.
 
 The application container can serve SPA and API on the same port; route API and artifacts before SPA fallback. Inside the container Uvicorn listens on 0.0.0.0; publish only on host IPv4 loopback. No host networking, implicit all-interface ports or public reverse proxy.
 
@@ -88,7 +88,7 @@ docker compose -p jobfinder-phase3-test -f compose.yaml -f compose.test.yaml dow
 
 ## PostgreSQL and artifact backups
 
-The following paired backup and recovery procedure targets later phases. Phase 3 stores all profile, job, template, board and search records in PostgreSQL. Skip artifact, runner and submission steps until those components exist.
+The following paired backup and recovery procedure targets later phases. Phase 4 stores all profile, job, template, board, search and assessment records in PostgreSQL. Stop the bridge before maintenance. Skip artifact and submission steps until those components exist. Keep the Podman authentication volume separate and use personal sign-in on a fresh host.
 
 Use PostgreSQL's bundled `pg_dump`/`pg_restore` clients from the same pinned image. The DB service will set `POSTGRES_USER` and `POSTGRES_DB` to its configured local values (password via secret). A consistent personal backup should contain both the database archive and artifact volume; stop app to avoid concurrent writes or wait for current work to finish. Do not back up auth files by default; reauthenticate after restore.
 

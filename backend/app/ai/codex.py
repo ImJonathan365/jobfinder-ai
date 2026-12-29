@@ -1,7 +1,6 @@
-"""Only the isolated test stack may connect to the offline Codex runner."""
+"""Connection to a manually launched local runner. No engine access."""
 
 import json
-import os
 import secrets
 import socket
 from select import select
@@ -12,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.ai.assessment import Assessment, EvaluationInput, assess
-from app.ai.bridge import ADDRESS, MAX_BYTES, verify_peer
+from app.ai.bridge import ADDRESS, FIXTURE, MAX_BYTES, MODEL, verify_peer
 
 _busy = Lock()
 
@@ -20,8 +19,9 @@ _busy = Lock()
 class ProviderStatus(BaseModel):
     provider: str
     enabled: bool
-    auth: Literal["unchecked"]
+    auth: Literal["unchecked", "subscription", "fixture"]
     reason: str
+    model: str = MODEL
 
 
 class ProviderError(RuntimeError):
@@ -37,12 +37,18 @@ class UnsafeExecution(ProviderError):
 
 class CodexProvider:
     def health(self) -> ProviderStatus:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.setblocking(False)
+            if conn.connect_ex(ADDRESS) == 0:
+                verify_peer(conn)
+                return ProviderStatus(provider="codex", enabled=True, reason="ready",
+                                      auth="fixture" if FIXTURE else "subscription")
         return ProviderStatus(
-            provider="codex", enabled=False, auth="unchecked", reason="offline_only",
+            provider="codex", enabled=False, auth="unchecked", reason="bridge_disconnected",
         )
 
-    def evaluate_job(self, data: EvaluationInput, cancel: Event) -> Assessment:
-        if os.getenv("JOBFINDER_TEST_FIXTURES") != "1" or os.getenv("POSTGRES_DB") != "jobfinder_tests":
+    def evaluate_job(self, data: EvaluationInput, cancel: Event, *, consent: bool = False) -> Assessment:
+        if consent is not True:
             raise UnsafeExecution()
         if cancel.is_set():
             raise ProviderError("cancelled")
@@ -68,7 +74,7 @@ class CodexProvider:
             conn.connect(ADDRESS)
             verify_peer(conn)
             conn.sendall(frame)
-            deadline = monotonic() + 130
+            deadline = monotonic() + 180
             buffer = bytearray()
             stopping = False
             while not buffer.endswith(b"\n"):

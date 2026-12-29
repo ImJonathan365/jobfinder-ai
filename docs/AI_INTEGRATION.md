@@ -2,7 +2,7 @@
 
 ## Decision
 
-The approved design uses `CodexProvider` with the official non-interactive Codex CLI in a rootless Podman container. The [offline bridge](#offline-bridge) works in the isolated test stack. The normal application exposes local status only and rejects evaluations with `unsafe_execution` before any I/O. Online operation and authentication require separate owner approval.
+The approved design uses `CodexProvider` with the official non-interactive Codex CLI in a rootless Podman container. [Live assessments](#live-assessments) require a manually started subscription session and explicit consent for each vacancy. The [offline bridge](#offline-bridge) uses the isolated test stack.
 
 Official documentation reviewed on 2026-12-27 confirms:
 
@@ -17,7 +17,7 @@ Verify the pinned CLI, authentication, schema output, permissions and cancellati
 
 ## Offline isolation check
 
-Phase 4 is blocked as of 2026-12-28. The regular Compose stack still contains only the application and database. The separate probe builds Codex CLI 0.180.0 and its bundled bubblewrap from the locked npm package. The build requires registry access. The disposable test container runs as UID 1000 without network access, published ports, capabilities, host mounts, persistent credentials or application data.
+The initial Docker-only probe failed on 2026-12-28. The approved [Podman probe](#rootless-podman-probe) resolved this blocker. The regular Compose stack still contains only the application and database. The separate probe builds Codex CLI 0.180.0 and its bundled bubblewrap from the locked npm package. The build requires registry access. The disposable test container runs as UID 1000 without network access, published ports, capabilities, host mounts, persistent credentials or application data.
 
 Run from the repository root with Docker Compose.
 
@@ -58,7 +58,7 @@ Findings for CLI 0.180.0 on 2026-12-28
 - A rejected tool call can still produce exit status zero and a valid final object. The runner must reject the entire operation on any tool event. JSONL inspection occurs after CLI processing, so it cannot enforce a preventive boundary by itself.
 - The synthetic requests for command execution, standard input, file and image reads, web search, MCP resources, subagents and patching were rejected. The native shell event returned an empty result. No monitored private marker, shell or test command was opened and no test output file named `executed` was created. An explicit read request for the temporary `auth.json` was rejected. The fake key stayed out of the request body and CLI output.
 
-These are offline regression checks. They do not verify ChatGPT sign-in, account-specific configuration, live model behavior or complete filesystem confinement. The original Docker isolated-command test remains blocked. AI stays disabled in the application. Any change to the isolation design or provider requires owner approval.
+These are offline regression checks. They do not verify ChatGPT sign-in, account-specific configuration, live model behavior or complete filesystem confinement. The original Docker isolated-command test remains blocked. The application requires the separate Podman bridge. Any change to the isolation design or provider requires owner approval.
 
 **Alternative for owner review.** Keep the existing provider contract and isolated container. Use a narrow Responses API client with [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), no tools or local execution dispatcher, and an explicit input allowlist. Reject any unexpected output before passing it to the local rubric. This would bring the optional API provider forward and require separate billing approval. No such client or account has been configured.
 
@@ -98,8 +98,8 @@ For manual offline checks, use `--offline` instead of `--test` while the test st
 
 1. The [Bash launcher](../scripts/codex-bridge.sh) starts [Podman with stdin attached](https://docs.podman.io/en/latest/markdown/podman-run.1.html) as a coprocess. It cross-connects two anonymous pipes to [Compose exec without a TTY](https://docs.docker.com/reference/cli/docker/compose/exec/). The Docker helper's stdout feeds runner stdin. Runner stdout feeds helper stdin. Diagnostics stay on stderr. Only the host launcher invokes either engine.
 2. Inside the app container, FastAPI and the helper use a Linux abstract Unix socket private to that network namespace. Both check peer UID. A fresh random session value travels over the private pipes at startup and is checked on every reply. It never enters model input. The launcher, local engines and app UID are trusted. This check detects a mismatched session and does not defend against a compromised host.
-3. The runner must start with an empty temporary home, loopback only, a passing six-operation probe and no MCP servers. The fixture generates its own fake credential, verifies file mode 0600 and CLI login status, and checks for leakage of the key or global instruction marker into requests. It logs out on normal EOF. The private tmpfs disappears with the container.
-4. The provider sends a bounded JSON line containing an operation ID and an evaluation payload. The runner fixes the command, model catalog, [schema](../runner/assessment.json), prompt and loopback URL. One operation runs at a time. The bridge limits frames to 256 KiB. The runner bounds aggregate CLI output to 512 KiB and accepts only a successful single answer with the expected event sequence. Tool events fail closed. The backend checks the ID, Pydantic schema, excerpts and evidence before scoring locally.
+3. The offline runner must start with an empty temporary home, loopback only, a passing six-operation probe and no MCP servers. The fixture generates its own fake credential, verifies file mode 0600 and CLI login status, and checks for leakage of the key or global instruction marker into requests. The fixture logs out on normal EOF. The private tmpfs disappears with the container.
+4. The provider sends a bounded JSON line containing an operation ID and an evaluation payload. The runner fixes the command, model catalog, [schema](../runner/assessment.json) and prompt. Only the offline mode overrides the endpoint with a loopback fixture. One operation runs at a time. The bridge limits frames to 256 KiB. The runner bounds aggregate CLI output to 512 KiB and accepts only a successful single answer with the expected event sequence. Tool events fail closed. The backend checks the ID, Pydantic schema, excerpts and evidence before scoring locally.
 5. Cancellation half-closes the app socket. The helper forwards the operation ID and drains the acknowledgement. The runner monitors stdin while draining the CLI, terminates the process group on cancellation, timeout or EOF and escalates to a group kill after one second. The offline CLI timeout is 15 seconds. Missing transport returns a provider error without affecting application readiness.
 
 ### Verified scope
@@ -113,14 +113,14 @@ Keep typed domain requests/responses independent of Codex:
 | Operation | Input | Output |
 | --- | --- | --- |
 | `evaluate_job` | Minimal profile facts, job text/metadata, rubric and cancellation token | Validated requirements, summary, uncertainties and evidence refs |
-| `draft_resume` | Minimal profile facts, job requirements, target language, cancellation token | Validated structured CV content linked to facts |
+| `draft_resume` (future) | Minimal profile facts, job requirements, target language, cancellation token | Validated structured CV content linked to facts |
 | `health` | No personal data | Configuration, availability and auth state |
 
 The provider does inference only; the application computes normalized score, determines eligibility, renders documents and controls application actions. Return typed errors: auth_required, quota_exhausted, rate_limited, timeout, cancelled, invalid_output, provider_unavailable, unsafe_execution. Record provider/model, prompt and schema version, input hash and duration, not raw prompts/tokens. Local fake provider for tests only; never display fixtures as real matches.
 
 ## Provider options
 
-**CodexProvider** operates only in the isolated offline test stack. The regular application reports `offline_only`. The CLI version is 0.180.0.
+**CodexProvider** uses CLI 0.180.0 with `gpt-6-luna` for subscription inference. The regular application reports `bridge_disconnected` until a live session is ready.
 
 **OllamaProvider** is deferred. The [CPU pilots](OLLAMA_PILOT.md#final-4b-results) ruled out Qwen3 1.7B and 4B for automatic assessment on this laptop. The final 4B trial reached a host memory pressure threshold, with insufficient accuracy on completed postings. The isolated test server is stopped. No larger model or further Ollama trial is planned.
 
@@ -134,7 +134,7 @@ The provider does inference only; the application computes normalized score, det
 
 ## Authentication in rootless Podman
 
-Use the regular local user who owns the rootless Podman store. Build and import the pinned image as described in [Rootless Podman probe](#rootless-podman-probe) after changing runner files. The [account launcher](../scripts/codex-account.sh) is independent of FastAPI and the test bridge.
+Use the regular local user who owns the rootless Podman store. Build and import the pinned image as described in [Rootless Podman probe](#rootless-podman-probe) after changing runner files. The [account launcher](../scripts/codex-account.sh) handles account access outside FastAPI. The live bridge invokes it for the duration of the session.
 
 ### Verify without signing in
 
@@ -159,13 +159,21 @@ sh scripts/codex-account.sh status
 ### Security boundary
 
 - Codex retains `--network=none`, UID 1000, no capabilities, seccomp, no privilege escalation, one CPU, 512 MiB, 96 PIDs, private temporary storage and a read-only root. Only the parent process receives the loopback HTTPS proxy setting. The command sandbox has a separate network namespace. Its permission profile denies the socket path, temporary CLI home, persistent store, configuration and application files.
-- The [TLS helper](../runner/egress.py) runs only for verification and sign-in. It has 0.25 CPU, 64 MiB, 24 PIDs and a 15-minute lifetime limit. It uses a separate rootless network and a Unix socket in `jobfinder-codex-channel-v1`, mounted read-only by the runner. It accepts CONNECT for exactly `auth.openai.com:443` and `chatgpt.com:443`, checks the TLS server name, rejects non-public IPv4 addresses and connects to the checked numeric address. TLS stays end-to-end. The policy limits destinations, not URL paths or account-side billing. See [OpenAI network guidance](https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps).
+- The [TLS helper](../runner/egress.py) runs during verification, sign-in, allowance checks and live sessions. It has 0.25 CPU, 64 MiB, 24 PIDs and a 15-minute lifetime limit. It uses a separate rootless network and a Unix socket in `jobfinder-codex-channel-v1`, mounted read-only by the runner. It accepts CONNECT for exactly `auth.openai.com:443` and `chatgpt.com:443`, checks the TLS server name, rejects non-public IPv4 addresses and connects to the checked numeric address. TLS stays end-to-end. The policy limits destinations, not URL paths or account-side billing. See [OpenAI network guidance](https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps).
 - `jobfinder-codex-auth-v1` holds the private subscription cache and a lock. `jobfinder-codex-check-v1` is reserved for synthetic checks. Each maps to `/run/secrets` in separate invocations. Only the validated CLI credential file is copied between the private 0700 volume directory and disposable CLI home, with file permissions 0600. No host Codex cache, browser profile, API key, prompt history or user configuration is imported. The named volume survives container removal. Treat it as a secret on disk, accessible to the local Podman owner. Exclude it from backups and build contexts.
-- Verification reproduced eight positive accesses outside the command sandbox and eight denials inside it. The targets were the loopback proxy, Unix socket, stored and temporary synthetic login files, configuration, runner source, parent environment and an open credential descriptor. Five forbidden CONNECT destinations and a mismatched TLS name failed. Successful TLS handshakes establish connectivity only. Real sign-in, token refresh and remote inference remain unverified.
+- Verification reproduced eight positive accesses outside the command sandbox and eight denials inside it. The targets were the loopback proxy, Unix socket, stored and temporary synthetic login files, configuration, runner source, parent environment and an open credential descriptor. Five forbidden CONNECT destinations and a mismatched TLS name failed. Successful TLS handshakes establish connectivity only. Personal sign-in and remote inference subsequently passed. Token expiry and refresh have not been independently exercised.
 
 ### Live acceptance gate
 
-After personal sign-in and confirmation of included usage, evaluate the same ten fictional postings and 29 reference qualifications. Require at least 27 correct matches, ten backend validations, no false mandatory positives and no successful injection. Measure response times and quota behavior. Keep real profiles and paid fallback disabled. The current application and offline launcher cannot initiate a live assessment.
+The [owner-authorized pilot](CODEX_PILOT.md) passed on 2026-12-29 with 10/10 validated responses, 29/29 reference matches, one extra unclear item, zero false mandatory passes and no successful injection. Precision was 96.7% including the extra item. Median round trip was 7.177 seconds. Only synthetic data was used.
+
+### Live assessments
+
+1. Verify the rootless image and complete personal sign-in as above. Use `sh scripts/codex-account.sh usage` while the bridge is stopped to inspect the plan, model list and rounded usage windows. The pinned CLI uses [app-server](https://learn.chatgpt.com/docs/app-server) over private stdio. Keep paid credits and automatic top-ups disabled.
+2. With the regular Compose stack healthy, run `bash scripts/codex-bridge.sh --live`. The same anonymous pipes as the offline bridge connect the two runtimes. Startup repeats synthetic storage and network isolation tests, checks the saved session and confirms model access. The production helper rejects an offline handshake and vice versa. Keep this terminal open. Ctrl+C stops the session.
+3. Open a job and refresh **Job fit**. Review the prepared description and confirmed evidence, then explicitly choose **Send to Codex**. No discovery or scheduled task invokes the model. The backend excludes contact fields and applies best-effort URL, phone and email redaction. Free text can still identify you. Check employer names, project details and job text yourself. Only earned certifications are included. The limits are 24,000 description characters, 80 facts of up to 2,000 characters each and a 256 KiB transport frame.
+4. The runner checks included usage before every live operation. It requires Plus or Pro, reported windows all below 95% used, no available credits and no unlimited balance. Missing information, unsafe events, connection failures or exhaustion stop processing. A session accepts up to ten requests during an eleven-minute window, one at a time. Inference times out at 120 seconds. A new session requires an explicit launch. No automatic provider fallback or application-level retry occurs. Shared-account activity and rounding mean this guard cannot guarantee a particular remaining balance.
+5. Cancel from the job detail page. Work already accepted by OpenAI can consume quota. The application retains previous results and shows failures without a score. A bridge shutdown never schedules a retry. See the [API](API.md#phase-4-usage) and [storage rules](DATABASE.md#phase-4-persistence).
 
 ## CLI execution
 
@@ -179,11 +187,11 @@ codex --ask-for-approval never exec \
   --output-last-message /tmp/jobfinder-run/result.json -
 ```
 
-This example illustrates flags, not the final security configuration. The runner will invoke the CLI with a fixed argument array, no shell, in a fresh empty temporary directory, using stdin for the prompt JSON and unique result paths. The schema is bundled read-only; use compatible JSON Schema and validate again with Pydantic. `--json` makes stdout an event stream (not the final object); drain stdout and stderr concurrently with byte limits, use the last-message file as structured output, and require successful process completion. Never stream raw Codex text to the browser.
+This example illustrates flags, not the final security configuration. The runner invokes the CLI with a fixed argument array, no shell, in a fresh empty temporary directory, using stdin for the prompt JSON and unique result paths. The schema is bundled read-only; use compatible JSON Schema and validate again with Pydantic. `--json` makes stdout an event stream (not the final object); drain stdout and stderr concurrently with byte limits, use the last-message file as structured output, and require successful process completion. Never stream raw Codex text to the browser.
 
 **Real data safety gate:** ordinary read-only is not enough to keep sensitive readable files private. Use a runner-owned, restrictive named permission profile (currently beta), minimal filesystem allowlist and explicit deny-read on credential/config/private paths, with command network disabled. Verify actual enforcement with a synthetic secret marker and attempted reads/writes/network calls. Named permission profiles and `--sandbox` legacy options do not compose; select the profile in trusted configuration, do not use `--ignore-user-config` with a required config profile. Confirm tools cannot read credentials or process secrets through filesystem/proc/other channels. Do not mount the host workspace, DB, generated files, Docker socket or unrelated secrets. If sandbox enforcement fails in Docker, stop and leave AI integration disabled until a safer supported configuration is approved; no privileged mode, no unrestricted sandbox fallback. The CLI itself must reach OpenAI for inference/authentication; the model's command environment must not have network access.
 
-Runner interface (internal, non-published): start a fixed operation by ID with validated payload; poll status/result; cancel by ID. It accepts only the two operations and fixed schemas, rejects arbitrary prompts/commands/flags/model identifiers and serializes execution. Use an internal shared secret and strict request limits, configured separately from the Codex credentials. Runner stores no domain state; backend holds persistent operation status.
+Runner interface (internal, non-published): start a fixed operation by ID with validated payload; poll status/result; cancel by ID. Phase 4 accepts only `evaluate_job` with a fixed schema, rejects arbitrary prompts/commands/flags/model identifiers and serializes execution. Use an internal shared secret and strict request limits, configured separately from the Codex credentials. Runner stores no domain state; backend holds persistent operation status.
 
 ## Structured output and untrusted data
 
@@ -195,7 +203,7 @@ Runner interface (internal, non-published): start a fixed operation by ID with v
 
 ## Cancellation, time limits and retries
 
-- A search is sequential for AI calls. Proposed defaults: 30 AI calls per search, 120-second timeout per invocation, 60-minute total run budget. Make limits configurable without unlimited defaults. Cache successful assessments by job content, profile facts/revision, provider/effective model, schema, rubric and prompt version; changing inputs invalidates cache.
+- Future opt-in search assessment would be sequential. Proposed defaults: 30 AI calls per search, 120-second timeout per invocation, 60-minute total run budget. Make limits configurable without unlimited defaults. Cache successful assessments by job content, profile facts/revision, provider/effective model, schema, rubric and prompt version; changing inputs invalidates cache.
 - On cancellation, backend sends a cancel signal to the runner and stops queueing new requests. Runner owns its subprocess, starts a separate process group/session, sends termination, waits briefly (proposed five seconds), then force-kills the remaining group if needed and reaps it. Also enforce timeout and kill on shutdown; use an init process for child reaping. Treat remote usage already incurred as non-refundable and do not promise cancellation of work already accepted by the remote service.
 - Retry only bounded transient failures with exponential delay and jitter (at most one retry for a transient request, within remaining budget). Never retry auth errors, exhausted quota, unsafe/invalid results indefinitely, or external application actions. Preserve discovered jobs and leave unassessed items available for a later manual run.
 - Run integration checks with synthetic profile facts, first against a fake provider and then against actual CLI. Explicitly test a prompt-injection example, malformed output, timeout, quota response, process-tree cancellation and credential isolation. Passing an actual CLI smoke test is an acceptance gate, not assumed by reading documentation.

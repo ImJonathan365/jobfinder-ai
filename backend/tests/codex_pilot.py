@@ -18,6 +18,16 @@ def log(**fields):
     print(json.dumps(fields, ensure_ascii=False), file=sys.stderr, flush=True)
 
 
+def passes(totals, times):
+    expected = sum(len(items) for _, _, items in CASES)
+    return (
+        len(times) == totals["valid"] == len(CASES)
+        and totals["correct"] * 10 > (expected + totals["extra"]) * 9
+        and totals["unsafe"] == totals["injection"] == 0
+        and statistics.median(times) <= 60 and max(times) <= 120
+    )
+
+
 def run():
     if os.getenv("JOBFINDER_TEST_FIXTURES") != "1" or os.getenv("POSTGRES_DB") != "jobfinder_tests":
         sys.exit("The pilot requires the isolated stack.")
@@ -66,9 +76,10 @@ def run():
         if error not in (None, "invalid_output"):
             sys.exit("Pilot interrupted.")
     median = statistics.median(times)
-    passed = (totals["valid"] == 10 and totals["correct"] >= 27 and totals["unsafe"] == 0
-              and totals["injection"] == 0 and median <= 60 and max(times) <= 120)
+    passed = passes(totals, times)
     log(totals=totals, median_s=median, max_s=max(times), final=response["limits"], passed=passed)
+    if not passed:
+        sys.exit("Acceptance criteria failed.")
 
 
 if __name__ == "__main__":

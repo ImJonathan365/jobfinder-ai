@@ -4,7 +4,7 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. AI, rendering and applications are deferred.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Rendering and applications are deferred.
 
 The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
 
@@ -32,6 +32,12 @@ erDiagram
     APPLICATIONS ||--o{ APPLICATION_EVENTS : records
 ```
 
+## Phase 4 persistence
+
+One UUID identifies each assessment attempt. A partial unique index allows one active assessment across all jobs. The worker closes its transaction before contacting Codex. On restart, leftover active rows become `interrupted` with code `process_restarted`. Cancelled and failed attempts retain history with null scores and results.
+
+Successful rows contain the validated assessment, cited excerpts, reduced evidence, local score and version metadata. Protect this table and its backups as profile data. Raw prompts, CLI logs and credentials are excluded. A SHA-256 digest binds reviewed input to the job ID, content revision, profile revision, fixed model, prompt/schema and rubric versions. The latest matching success remains current after a failed refresh. Only current successes contribute to fit sorting and filtering.
+
 ## Phase 3 persistence
 
 The Greenhouse board token is the source configuration key. The native post ID identifies a listing within that board. Cross-source matching requires the same canonical URL and an explicit post ID in the job path or `gh_jid`. The job keeps its tracking state and original links. The list shows one row per job and details include every associated listing.
@@ -54,7 +60,7 @@ Common audit fields `created_at` and `updated_at` are omitted below. Revisions/e
 | `job_listings` | `id`, `source_id` FK, `job_id` FK, `external_key` non-null (source-native ID or normalized URL), `source_url`, `canonical_url`, `source_payload` JSONB optional and limited by terms, optional `requisition_id`, source-specific availability, fetch timestamps and `last_verified_at`. Unique `(source_id, external_key)`. Preserve aliases and provenance. |
 | `search_runs` | `id` UUID, `trigger` (manual/scheduled), `profile_revision_id` FK, `config_snapshot` JSONB, `status`, `phase`, `started_at`, `finished_at`, `cancel_requested_at`, `counts` JSONB, `error_code`, redacted error summary. |
 | `search_source_results` | `id`, `run_id` FK, `source_id` FK, unique pair, `status`, `counts` JSONB, timestamps, `error_code` and redacted summary. |
-| `evaluations` | `id` UUID, `job_id` FK, `profile_revision_id` FK, `job_content_revision`, `provider`, `model`, `prompt_version`, `rubric_version`, `input_hash`, `status`, `score` nullable (check 0-100), `result` JSONB, `error_code`, redacted summary, `finished_at`. Multiple results retained; only successful current revisions count as current. |
+| `evaluations` | `id` UUID, `job_id` FK, `profile_revision_id` FK, `job_content_revision`, `provider`, `model`, `prompt_version`, `rubric_version`, `input_hash`, `status`, `score` nullable (check 0-100), `result` JSONB, `error_code`, `started_at`, `finished_at`. Multiple results retained; only successful current revisions count as current. |
 | `resumes` | `id` UUID, `job_id` FK, `profile_revision_id` FK, `template_id` FK, `job_content_revision`, `language` (en/es), optional `parent_id` self-FK, `status`, validated `content` JSONB, `provider`/model/prompt metadata nullable, `tex_path` and `pdf_path` relative and nullable, `pdf_sha256`, `approved_at`, `error_code`, redacted summary. Each edit/render or regeneration creates a new revision, not an overwrite. |
 | `applications` | One row per `job_id` (unique FK), optional `resume_id` FK, `mode` (manual/automatic), `status`, `submitted_at`, `external_receipt_id` nullable, `notes`, `updated_at`. |
 | `application_events` | `id`, `application_id` FK, `action`, `outcome`, `actor` (user/system), `attempt_id` nullable UUID, `details` JSONB redacted, `created_at`. Append-only during normal use; retention purge explicit. |
@@ -87,7 +93,7 @@ CV: ordered sections, localized heading/summary, entries and bullets with fact r
 | --- | --- |
 | Search run | queued -> running -> succeeded / partial / failed; queued or running -> cancelling -> cancelled; abandoned active -> interrupted. Partial means some work failed, was unavailable, or hit a limit. |
 | Search source result | pending, running, succeeded, partial, failed, skipped, cancelled, interrupted |
-| Evaluation / resume | queued, running, succeeded, failed, cancelled, interrupted; stale is derived from revision mismatch. |
+| Evaluation / resume | queued, running, cancelling, succeeded, failed, cancelled, interrupted; stale is derived from revision mismatch. |
 | Job tracking | new, saved, in_review, applied, interview, offer, rejected, not_interested, archived. Owner may correct manually. |
 | Application | pending_review, ready, sending, submitted, failed, unknown, withdrawn. Manual submitted status is user-reported, not an external receipt. No resend from submitted/unknown without verified reconciliation. |
 

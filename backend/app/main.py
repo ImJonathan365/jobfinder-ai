@@ -11,6 +11,8 @@ from starlette.exceptions import HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from app.ai.codex import CodexProvider, ProviderStatus
+from app.ai.routes import router as assessments
+from app.ai.service import Evaluator
 from app.core.database import ROOT, database_ready, schema_heads
 from app.jobs.routes import router as jobs
 from app.profile.routes import router as profile
@@ -23,16 +25,20 @@ from app.sources.routes import router as sources
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     manager = SearchManager()
     app.state.search = manager
+    app.state.evaluator = Evaluator()
+    await run_in_threadpool(app.state.evaluator.recover)
     await run_in_threadpool(manager.start)
     try:
         yield
     finally:
         await run_in_threadpool(manager.close)
+        await run_in_threadpool(app.state.evaluator.close)
 
 
 app = FastAPI(title="JobFinder AI", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.include_router(profile)
 app.include_router(jobs)
+app.include_router(assessments)
 app.include_router(sources)
 app.include_router(search)
 expected_heads = schema_heads()

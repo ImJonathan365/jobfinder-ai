@@ -53,7 +53,7 @@ def evaluate_fixture(index: int):
              for i, text in enumerate(FACTS.values(), 1)]
     data = EvaluationInput(description=CASES[index][1], facts=facts)
     try:
-        result = CodexProvider().evaluate_job(data, Event())
+        result = CodexProvider().evaluate_job(data, Event(), consent=True)
     except ProviderError:
         raise HTTPException(503) from None
     score, report = assess(data, result)

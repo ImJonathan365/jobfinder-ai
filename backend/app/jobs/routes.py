@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.ai.models import current_score
 from app.core.database import Database
 from app.jobs.models import Employer, Job, Listing, Source
 from app.jobs.storage import store_listing
@@ -18,6 +19,7 @@ summaries = (
         Job.id, Job.title, Employer.display_name.label("employer"), Job.location,
         Job.work_mode, Job.tracking_status, Job.availability, Job.first_seen_at,
         Job.last_seen_at, Listing.source_url, Source.connector_type.label("source"),
+        current_score().label("score"),
     )
     .select_from(Job)
     .join(Employer, Job.employer_id == Employer.id)
@@ -45,10 +47,13 @@ def list_jobs(
     employer: str = Query("", max_length=300), location: str = Query("", max_length=300),
     tracking_status: Tracking | None = None, availability: Availability | None = None,
     source: Literal["manual", "greenhouse"] | None = None,
-    sort: Literal["newest", "oldest"] = "newest",
+    sort: Literal["newest", "oldest", "score"] = "newest",
+    min_score: int | None = Query(None, ge=0, le=100),
     limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
 ) -> JobList:
     query = summaries
+    if min_score is not None:
+        query = query.where(current_score() >= min_score)
     if source:
         query = query.where(Job.id.in_(select(Listing.job_id).join(Source).where(
             Source.connector_type == source,
@@ -67,9 +72,11 @@ def list_jobs(
     if availability:
         query = query.where(Job.availability == availability)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
-    ordering = (Job.last_seen_at.desc(), Job.id.desc()) if sort == "newest" else (
+    ordering = (Job.last_seen_at.desc(), Job.id.desc()) if sort != "oldest" else (
         Job.last_seen_at, Job.id,
     )
+    if sort == "score":
+        ordering = (current_score().desc().nulls_last(), *ordering)
     rows = db.execute(query.order_by(*ordering).limit(limit).offset(offset)).mappings()
     return JobList(items=[JobSummary.model_validate(row) for row in rows],
                    total=total, limit=limit, offset=offset)

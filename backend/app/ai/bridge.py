@@ -8,7 +8,9 @@ import struct
 import sys
 from select import select
 
-ADDRESS = b"\0jobfinder-codex-v1"  # Linux abstract address, local to this network namespace.
+FIXTURE = os.getenv("JOBFINDER_TEST_FIXTURES") == "1" and os.getenv("POSTGRES_DB") == "jobfinder_tests"
+ADDRESS = b"\0jobfinder-fixture-v1" if FIXTURE else b"\0jobfinder-codex-v1"
+MODEL = "gpt-6-luna"
 MAX_BYTES = 262144
 
 
@@ -45,7 +47,7 @@ def forward(conn: socket.socket, session: str) -> None:
             return
         send(request)
         # A half-close requests cancellation. Drain its acknowledgement before reuse.
-        ready, _, _ = select([conn, 0], [], [], 135)
+        ready, _, _ = select([conn, 0], [], [], 185)
         if conn in ready and 0 not in ready:
             send({"cancel": request["id"]})
             ready, _, _ = select([0], [], [], 10)
@@ -64,11 +66,18 @@ def serve() -> None:
     # Bootstrap a per-launch secret over the private pipe. Never put it in argv or env.
     session = secrets.token_hex(32)
     send({"session": session})
-    if not select([0], [], [], 30)[0] or receive(session) != {"ready": "offline"}:
+    if not select([0], [], [], 90)[0]:
+        raise TimeoutError
+    hello = receive(session)
+    if hello.get("ready") != ("offline" if FIXTURE else "live") or (
+        not FIXTURE and hello.get("model") != MODEL
+    ):
         raise ValueError("Isolation check failed")
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(ADDRESS)
-        server.listen(1)
+        # Allow short status probes while a single evaluation is in flight.
+        server.listen(128)
+        print("Codex bridge ready.", file=sys.stderr)
         while True:
             ready, _, _ = select([0, server], [], [])
             if 0 in ready:  # EOF or unsolicited frame
@@ -79,9 +88,7 @@ def serve() -> None:
 
 
 if __name__ == "__main__":
-    if os.getenv("JOBFINDER_TEST_FIXTURES") != "1" or os.getenv("POSTGRES_DB") != "jobfinder_tests":
-        sys.exit("Offline bridge requires the isolated Compose stack.")
     try:
         serve()
     except (OSError, ValueError, RecursionError):
-        sys.exit("Offline Codex bridge closed.")
+        sys.exit("Codex bridge closed. Check session status and included usage.")

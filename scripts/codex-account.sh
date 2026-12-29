@@ -9,7 +9,7 @@ channel=type=volume,source=jobfinder-codex-channel-v1,destination=/run/egress,no
 
 case "${1:-}" in
     status) codex_runner --mount "$private" "$image" python account.py status ;;
-    verify|usage|pilot) ;;
+    verify|usage|pilot|live) ;;
     login)
         if ! [ -t 0 ] || ! [ -t 1 ] || ! [ -t 2 ]; then
             echo "Sign in from a private terminal." >&2
@@ -31,6 +31,6 @@ if [ "$1" = login ]; then
     (codex_runner -it --mount "$private" --mount "$channel,ro" "$image" python account.py login)
 elif [ "$1" = usage ]; then
     (codex_runner --mount "$private" --mount "$channel,ro" "$image" python account.py usage)
-elif [ "$1" = pilot ]; then
-    (codex_runner -i --mount "$private" --mount "$channel,ro" "$image" python account.py pilot)
+elif [ "$1" = pilot ] || [ "$1" = live ]; then
+    (codex_runner -i --mount "$private" --mount "$channel,ro" "$image" python account.py "$1")
 fi

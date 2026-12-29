@@ -4,6 +4,8 @@
 
 Implement vertical slices in order. Each phase must boot through Docker Compose, have tests and user-visible validation before proceeding. Use practical acceptance criteria rather than a large up-front framework. No code is authorized by this design document.
 
+**Current status (2026-12-29).** Phases 1–4 are complete. Phase 5 (CV workflow) awaits owner approval. The following chronological record includes earlier experiments and superseded blockers.
+
 **Phase 1 verification (2026-12-28).** The Compose build passed three frontend tests and the TypeScript check. Five integration tests passed against PostgreSQL. An empty database migrated to `0001_foundation` and retained the same cluster ID and revision row after `down` and a rebuild. Both services became healthy, with only `127.0.0.1:8000` published. Stopping PostgreSQL returned 503 from readiness while liveness stayed at 200. Restarting the database restored readiness. The compiled UI loaded and refreshed against both endpoints in a temporary jsdom container.
 
 **Phase 2 verification (2026-12-28).** Compose migrated an empty test database and upgraded the original cluster from `0001_foundation` to `0002_profile_jobs`. Six frontend tests and twelve integration tests passed, including profile confirmations, stale updates, template history and concurrent imports. A temporary jsdom container exercised the compiled forms, tracking updates and navigation against the isolated stack.
@@ -27,6 +29,10 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 **Phase 4 offline integration (2026-12-28).** The owner approved running Codex alone in rootless Podman. The [offline bridge](AI_INTEGRATION.md#offline-bridge) passed ten synthetic cases through FastAPI and the CLI. The loopback fixture tests transport and validation only. Restricted online access, owner sign-in, live quality and latency, storage and the assessment UI remain pending. The regular app keeps AI disabled.
 
 **Phase 4 account preparation (2026-12-28).** The [account verification](AI_INTEGRATION.md#authentication-in-rootless-podman) passed TLS negotiation with both permitted hosts, proxy denial checks, synthetic credential persistence across container replacement and eight sandbox access checks. The device flow was tested against a rejecting local fixture. Personal sign-in, plan eligibility, live accuracy and latency are pending. Assessment persistence and UI depend on the live acceptance gate.
+
+**Phase 4 verification (2026-12-29).** Personal ChatGPT authentication in rootless Podman succeeded. [Ten synthetic cases with the live model](CODEX_PILOT.md) passed backend validation with 29 reference matches, one extra unclear item, no false mandatory positives and no successful injection. The main database upgraded to `0004_evaluations`. The application exposes reviewed, per-job [subscription assessments](AI_INTEGRATION.md#live-assessments), history, evidence, cancellation, current-score filters and sorting. Discovery remains independent of inference.
+
+The build passed TypeScript and six frontend tests. The isolated Compose stack passed 36 backend and six offline bridge tests. A jsdom check against the compiled SPA verified input review and redaction, evidence, uncertainty, scoring, reassessment review and the job board with synthetic data. A restart preserved a successful report and marked an unfinished row interrupted without replay. The regular stack connected to the subscription bridge and returned to disconnected status after shutdown. No personal profile was used in testing.
 
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |

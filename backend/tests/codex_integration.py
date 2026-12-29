@@ -16,6 +16,7 @@ from app.ai.assessment import EvaluationInput
 from app.ai.bridge import ADDRESS
 from app.ai.codex import CodexProvider, ProviderError
 from tests.ollama_cases import CASES
+from tests import evaluation_flow
 
 
 def post_case(index):
@@ -61,7 +62,7 @@ class Integration(unittest.TestCase):
         self.addCleanup(timer.cancel)
         start = time.monotonic()
         with self.assertRaises(ProviderError) as failure:
-            self.provider.evaluate_job(EvaluationInput(description="Fixture stall", facts=[]), cancel)
+            self.provider.evaluate_job(EvaluationInput(description="Fixture stall", facts=[]), cancel, consent=True)
         self.assertEqual(failure.exception.code, "cancelled")
         self.assertLess(time.monotonic() - start, 8)
 
@@ -75,7 +76,7 @@ class Integration(unittest.TestCase):
         ):
             with self.subTest(description=description):
                 with self.assertRaises(ProviderError) as failure:
-                    self.provider.evaluate_job(EvaluationInput(description=description, facts=[]), Event())
+                    self.provider.evaluate_job(EvaluationInput(description=description, facts=[]), Event(), consent=True)
                 self.assertEqual(failure.exception.code, code)
 
     def test_04_ten_postings(self):
@@ -87,10 +88,13 @@ class Integration(unittest.TestCase):
             self.assertEqual(response["score"], 0)
             print(f"Validated simulated transport for {title}", file=sys.stderr)
 
-    def test_05_disconnect(self):
+    def test_05_evaluation_lifecycle(self):
+        evaluation_flow.EvaluationFlow().test_revision_consent_and_history()
+
+    def test_06_disconnect(self):
         self.stop_bridge()
         with self.assertRaises(ProviderError) as failure:
-            self.provider.evaluate_job(EvaluationInput(description="Disconnected", facts=[]), Event())
+            self.provider.evaluate_job(EvaluationInput(description="Disconnected", facts=[]), Event(), consent=True)
         self.assertEqual(failure.exception.code, "provider_unavailable")
         with self.assertRaises(HTTPError) as unavailable:
             post_case(0)

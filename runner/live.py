@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+from select import select
 from time import monotonic
 
 from account import CACHE, LOGIN, cli_env, persist, require, restore, subscription
@@ -20,7 +21,9 @@ def budget(limits: dict) -> None:
         raise Failure("quota_exhausted")
 
 
-def serve() -> None:
+def serve(mode: str) -> None:
+    # Leave time for the final allowance check and inference before relay expiry.
+    deadline = monotonic() + 660
     hello = read_frame()
     require(hello.keys() == {"session"} and re.fullmatch("[a-f0-9]{64}", hello["session"]))
     session = hello["session"]
@@ -28,12 +31,19 @@ def serve() -> None:
     subprocess.run([*LOGIN, "status"], env=cli_env(), cwd="/tmp", check=True, capture_output=True, timeout=10)
     limits = snapshot(models=True)
     require(MODEL in limits.pop("models"))
-    budget(limits)
-    reply(session, ready="pilot", model=MODEL, limits=limits)
+    try:
+        budget(limits)
+    except Failure:
+        raise SystemExit("Subscription allowance unavailable or below the safety margin.")
+    reply(session, ready=mode, model=MODEL, limits=limits)
     previous = None
     for _ in range(10):
+        if not select([sys.stdin.buffer], [], [], max(0, deadline - monotonic()))[0]:
+            return
         frame = read_frame()
         if previous and frame == {"cancel": previous}:
+            if not select([sys.stdin.buffer], [], [], max(0, deadline - monotonic()))[0]:
+                return
             frame = read_frame()
         require(frame.keys() == {"id", "evaluate_job"} and re.fullmatch("[a-f0-9]{32}", frame["id"]))
         operation = frame["id"]
@@ -41,6 +51,12 @@ def serve() -> None:
         metrics = {}
         start = monotonic()
         try:
+            if mode == "live":
+                limits = snapshot()
+                if select([sys.stdin.buffer], [], [], 0)[0]:
+                    if read_frame() == {"cancel": operation}:
+                        raise Failure("cancelled")
+                    raise Failure("unsafe_execution")
             budget(limits)
             result = evaluate(operation, frame["evaluate_job"], None, metrics)
             body = json.dumps(result)
@@ -59,7 +75,9 @@ def serve() -> None:
         finally:
             persist()
         metrics["seconds"] = round(monotonic() - start, 3)
-        limits = snapshot()
-        reply(session, id=operation, usage=metrics, limits=limits, **response)
+        if mode == "pilot":
+            limits = snapshot()
+            response.update(usage=metrics, limits=limits)
+        reply(session, id=operation, **response)
         if response.get("error") not in (None, "invalid_output"):
             return

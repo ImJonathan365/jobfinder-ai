@@ -2,15 +2,12 @@
 
 A personal, local-first job search assistant for Costa Rica.
 
-**Phase 3 (Authorized discovery)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler.
-
-**Phase 4 (assessment)** is in progress. The [offline Codex integration](docs/AI_INTEGRATION.md#offline-bridge) connects the Compose test backend to the real CLI in rootless Podman with simulated responses. Check the [disabled provider status](http://localhost:8000/api/v1/ai/status) without sending data or using model quota. The regular stack runs without Podman, a model or an AI account.
-
-The separate [Codex account checks and personal sign-in](docs/AI_INTEGRATION.md#authentication-in-rootless-podman) use a restricted TLS channel. Signing in does not enable evaluations. Never enter a device code or token in JobFinder, chat or a Git file.
+**Phase 4 (Codex assessment)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler. The optional runner sends only reviewed assessment inputs to OpenAI. All other features work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
 
 ## Available now
 
 - **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.
+- **Job fit** in a job's details shows the score, source excerpts, cited evidence, unknowns and assessment history. Use **Filters** to set a minimum score or choose **Best fit first**.
 - **Discover** searches selected Greenhouse boards. It shows progress, cancellation, run history, per-board results and daily scheduling. No boards are preconfigured and the schedule starts disabled.
 - **Profile** stores contact details, summary, work experience, education, certifications, skills, projects, languages and preferences. Save each section before switching. Confirm only accurate records. Editing a confirmed fact clears its confirmation. Earlier revisions stay in the local database.
 - **CV templates** saves reviewed LaTeX as text. Open a version to edit a copy or make it active. No template is supplied or selected by default.
@@ -24,9 +21,22 @@ The separate [Codex account checks and personal sign-in](docs/AI_INTEGRATION.md#
 4. Review **History** for failures. Under **Jobs → Filters**, choose **Greenhouse** to see discovered listings. The pilot matches explicit Costa Rica locations and worldwide remote labels. It skips ambiguous remote locations, including region-only labels. Check actual eligibility on the original posting.
 5. Optionally open **Schedule**, choose the Costa Rica time, enable daily search and save. The app must be running. A missed occurrence is skipped. You can disable a board without losing previous results.
 
+## Assess a job with your Codex subscription
+
+After [building and checking the rootless runner](docs/AI_INTEGRATION.md#rootless-podman-probe) and [signing in personally](docs/AI_INTEGRATION.md#authentication-in-rootless-podman), start the regular stack and run the bridge in a separate terminal.
+
+```bash
+docker compose up -d --build --wait
+bash scripts/codex-bridge.sh --live
+```
+
+1. Wait for `Codex bridge ready.` Keep the terminal open. The bridge accepts up to ten requests in the first eleven minutes. Stop it with Ctrl+C when finished. Restart it for another session. Never paste account codes or tokens into JobFinder or chat.
+2. Confirm accurate facts under **Profile**. Open an imported or discovered vacancy, then choose **Job fit → Refresh → Review assessment data**. Check the job text and every fact for sensitive information before selecting **Send to Codex**. Use **Discard** to leave without sending. Discovery and scheduled searches never send your profile.
+3. Review mandatory and desirable requirements and expand each item for evidence. Use **Cancel** to stop active work. Already submitted input may have consumed quota. Profile and job changes mark past assessments outdated. **Review for reassessment** allows a new request.
+4. When the bridge is stopped, `sh scripts/codex-account.sh usage` checks subscription windows without inference. Check account billing settings separately. JobFinder has no paid fallback. See [limits and safeguards](docs/AI_INTEGRATION.md#live-assessments) and the [ten-case results](docs/CODEX_PILOT.md).
+
 ## Planned scope
 
-- Review vacancies, source links, availability, and AI-generated fit assessments.
 - Generate, edit, preview, regenerate, and download a truthful CV as LaTeX and PDF.
 - Track applications and optionally submit them through explicitly authorized integrations. Automatic submission is disabled by default and may remain unavailable for particular sources.
 

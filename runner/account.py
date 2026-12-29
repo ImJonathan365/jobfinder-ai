@@ -94,9 +94,9 @@ def check_home() -> None:
 
 
 def account(action: str) -> None:
-    if action == "pilot":
+    if action in ("pilot", "live"):
         from live import serve
-        serve()
+        serve(action)
         return
     if action == "usage":
         from usage import snapshot
@@ -151,5 +151,7 @@ async def main(action: str) -> None:
 if __name__ == "__main__":
     try:
         asyncio.run(main(sys.argv[1]))
+    except KeyboardInterrupt:
+        sys.exit(130)
     except Exception as error:
         sys.exit(f"Account check stopped ({type(error).__name__}).")

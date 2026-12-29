@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from account import CACHE, LOGIN, SAVED, check_home, cli_env, persist, require, restore, tls_checks
 from egress import CHANNEL, PORT
 from isolation import CLI, run_check
+from live import Failure, budget
 
 # Read one byte only. No file contents, environment values or tokens are printed.
 CHECK = """
@@ -33,6 +34,24 @@ def connect_channel():
 print(allowed(connect_proxy) + allowed(connect_channel)
       + ''.join(allowed(lambda: open(path, 'rb').read(1)) for path in sys.argv[3:]))
 """
+
+
+def check_allowance() -> None:
+    plan = dict(plan="plus", windows=[{"usedPercent": 94}, {"usedPercent": 10}],
+                has_credits=False, unlimited=False)
+    budget(plan)
+    for change in (
+        dict(plan="unknown"), dict(has_credits=None), dict(has_credits=True),
+        dict(unlimited=True), dict(windows=[]), dict(windows=[{"usedPercent": 95}]),
+        dict(windows=[{"usedPercent": 10}, {"usedPercent": 100}]),
+    ):
+        try:
+            budget(plan | change)
+        except Failure as error:
+            require(str(error) == "quota_exhausted")
+        else:
+            raise ValueError("Unsafe subscription allowance accepted")
+    print("Seven unavailable or unsafe subscription states rejected.")
 
 
 def seed() -> None:
@@ -120,4 +139,5 @@ def verify() -> None:
 
 
 if __name__ == "__main__":
+    check_allowance()
     seed()

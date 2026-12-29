@@ -11,7 +11,11 @@ Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deploym
 
 ## Phase 4 usage
 
-`GET /ai/status` returns `{"provider":"codex","enabled":false,"auth":"unchecked","reason":"offline_only"}`. This reports the local release decision. It never starts the CLI, probes credentials or contacts an external service. The normal app exposes no evaluation route. Only the isolated test server accepts a fixed synthetic case index for [bridge tests](AI_INTEGRATION.md#offline-bridge).
+- `GET /ai/status` reports local bridge availability, for example `{"provider":"codex","model":"gpt-6-luna","enabled":false,"auth":"unchecked","reason":"bridge_disconnected"}`. A connected bridge reports `ready` and `subscription` (or `fixture` in tests). This local probe never starts the CLI, checks remote quota or affects readiness.
+- `GET /jobs/{id}/evaluation-input` prepares the reduced description and confirmed facts in `data` plus a revision-bound `input_hash`. Review the content before consenting. Missing confirmed facts return 409. Oversized inputs return 422.
+- `POST /jobs/{id}/evaluations` accepts `{"consent":true,"input_hash":"<64 lowercase hex characters>","refresh":false}`. Returns 202 with the queued or running record, or 200 with `cached:true` for an identical successful assessment. Use `refresh:true` for an explicit new run. Changed input or concurrent work returns 409. A disconnected bridge returns 503 for new work.
+- `GET /jobs/{id}/evaluations?limit=10&offset=0` returns newest first (maximum 25). Poll `GET /evaluations/{uuid}` for status, score, evidence, errors and derived `stale`. Use `POST /evaluations/{uuid}/cancel` with `{}` to request cancellation. Only successful assessments have a score and result.
+- `GET /jobs` supports `sort=score` (highest first, unassessed last) and `min_score=0..100` (requires a current score). Job details also include the current `score` or null.
 
 ## Phase 3 usage
 
@@ -20,7 +24,7 @@ Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deploym
 - `GET /settings` returns the schedule and next occurrence. `PATCH /settings` accepts `schedule_enabled`, `daily_time` in 24-hour HH:MM format, and `run_timeout_seconds` between 30 and 3600. The timezone is fixed to America/Costa_Rica.
 - `POST /search-runs` with `{}` returns 202 and the run. An active run or missing enabled source returns 409. `GET /search-runs` lists recent runs. `GET /search-runs/{id}` returns the run and per-board results. Poll every two seconds while queued, running or cancelling. `POST /search-runs/{id}/cancel` with `{}` returns 202. Repeated cancellation leaves terminal results intact.
 - Counts cover discovered, new, updated, unchanged, filtered and failed items. A failed board counts as one failure when no individual posting could be processed. History and source lists support limit and offset.
-- `GET /jobs` also accepts `source=manual` or `source=greenhouse`. Details include `listings` with each original URL. Assessment, source verification of individual vacancies and automatic closure are deferred.
+- `GET /jobs` also accepts `source=manual` or `source=greenhouse`. Details include `listings` with each original URL. Source verification of individual vacancies and automatic closure are deferred.
 
 ## Phase 2 usage
 
@@ -72,7 +76,8 @@ Prefer disabling historical sources to deleting them. A check must not bypass pl
 | PATCH | `/jobs/{id}` | Change local tracking status; not a remote action |
 | POST | `/jobs/{id}/verify` | Check current source availability where permitted |
 | POST | `/jobs/{id}/merge` | Owner-confirmed merge of duplicate canonical jobs; refuse conflicting submission records |
-| POST | `/jobs/{id}/evaluations` | Start/re-run assessment (202), current profile and vacancy |
+| GET | `/jobs/{id}/evaluation-input` | Review reduced input and its version hash |
+| POST | `/jobs/{id}/evaluations` | Start or refresh an assessment (202), or reuse a matching success (200) |
 | GET | `/jobs/{id}/evaluations` | Evaluation history |
 | GET | `/evaluations/{id}` | Status, score, requirement evidence, uncertainties; score null until success |
 | POST | `/evaluations/{id}/cancel` | Request cooperative cancellation of a standalone evaluation |
