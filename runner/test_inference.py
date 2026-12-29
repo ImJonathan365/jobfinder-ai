@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from process import terminate_group
-from assessment import write_catalog
+from assessment import MODEL, write_catalog
 
 ANSWER = {"summary": "Synthetic example"}
 SCHEMA = {
@@ -147,7 +147,7 @@ class InferenceTests(unittest.TestCase):
             options = [
                 "codex", "exec", "--strict-config", "--ephemeral", "--skip-git-repo-check",
                 "--no-subagents", "--no-read-memories", "--web-search", "disabled", "--json",
-                "--model", "gpt-5.5", "--output-schema", "schema.json", "-o", "result.json",
+                "--model", MODEL, "--output-schema", "schema.json", "-o", "result.json",
                 "-c", f'openai_base_url="{url}"', "--disable", "api_key_model_discovery",
             ]
             if restricted:
@@ -195,9 +195,9 @@ class InferenceTests(unittest.TestCase):
             items = [e["item"]["type"] for e in events if e["type"] == "item.completed"]
             return server.requests, items
 
-    def test_bundled_catalog_offers_patch(self):
+    def test_bundled_code_mode_has_no_host(self):
         requests, _ = self.invoke(message(), restricted=False)
-        self.assertIn("apply_patch", [t.get("name") for t in requests[0]["tools"]])
+        self.assertFalse(requests[0].get("tools"))
 
     def test_structured_response(self):
         requests, items = self.invoke(message())
@@ -246,7 +246,7 @@ class InferenceTests(unittest.TestCase):
             with self.subTest(tool=item["name"]):
                 requests, items = self.invoke(item)
                 self.assertEqual(len(requests), 2)
-                self.assertIn("tool_call", items)
+                self.assertTrue({"tool_call", "mcp_tool_call"}.intersection(items))
                 output = requests[1]["input"][-1]["output"]
                 self.assertTrue(output.startswith("unsupported"), "Tool was not rejected")
 

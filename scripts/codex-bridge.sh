@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Two anonymous pipes. Only stderr carries test output.
 set -euo pipefail
+runner=(sh scripts/codex-container.sh python offline.py)
 case "${1:-}" in
+    --pilot) module=tests.codex_pilot; runner=(sh scripts/codex-account.sh pilot) ;;
     --test) module=tests.codex_integration ;;
     --offline) module=app.ai.bridge ;;
-    *) echo "Choose --test or --offline." >&2; exit 2 ;;
+    *) echo "Choose --test, --offline or --pilot." >&2; exit 2 ;;
 esac
-coproc RUNNER { exec sh scripts/codex-container.sh python offline.py; }
+coproc RUNNER { exec "${runner[@]}"; }
 runner_pid=$RUNNER_PID
 writer=${RUNNER[1]}
 trap 'kill "$runner_pid" 2>/dev/null || true' EXIT

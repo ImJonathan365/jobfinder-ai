@@ -92,6 +92,10 @@ def validate(record, response, description, expected):
         ):
             raise ValueError("Invalid grounded response")
         item["fact_ids"] = [IDS[key] for key in item["fact_ids"]]
+    grade(record, raw, description, expected)
+
+
+def grade(record, raw, description, expected):
     result = Assessment.model_validate(raw)
     record["schema"] = True
     data = EvaluationInput(description=description, facts=[

@@ -94,6 +94,15 @@ def check_home() -> None:
 
 
 def account(action: str) -> None:
+    if action == "pilot":
+        from live import serve
+        serve()
+        return
+    if action == "usage":
+        from usage import snapshot
+        restore()
+        print(json.dumps(snapshot(models=True)))
+        return
     if action == "verify":
         from test_account import verify
         verify()
