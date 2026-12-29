@@ -22,6 +22,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Phase 4 provider review (2026-12-28).** Claude Code did not pass the subscription eligibility review. No CLI test or authentication took place. The [OpenAI pilot proposal](OPENAI_PROPOSAL.md) includes estimated costs and acceptance criteria. Implementation and paid usage remain pending approval.
 
+**Phase 4 isolation retest (2026-12-28).** The [rootless Podman probe](AI_INTEGRATION.md#rootless-podman-probe) passed three container and namespace tests, the six-operation isolation check, two process tests and seven simulated inference tests. The Docker restriction remains. Using Podman for the runner requires owner approval. No real authentication, live inference or integration took place. AI stays disabled.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |

@@ -27,9 +27,9 @@ docker compose -f compose.probe.yaml run --rm -T probe python -m unittest -v tes
 docker compose -f compose.probe.yaml run --rm -T probe
 ```
 
-Only `ok` with exit status zero passes this check. Outside the Codex sandbox, the test first confirms it can read a disposable marker, the runner configuration, the parent environment and a parent descriptor for the marker, write a temporary file and connect to a loopback listener. It then requires the same program to run under the named assessment profile and fail all six operations. Codex mounts a fresh procfs and rejects a blanket deny rule on that mount. The probe checks access to the parent process directly. It never prints file contents.
+Only `ok` with exit status zero passes this check. Outside the Codex sandbox, the test first confirms it can read a disposable marker, the runner configuration, the parent environment and a parent descriptor for the marker, write a temporary file and connect to a loopback listener. It then requires the same program to run under the named assessment profile and fail all six operations. The probe checks access to the parent process directly, without assuming procfs is mounted. It never prints file contents.
 
-The control passed. The sandbox returned `sandbox_unavailable` with exit status 1. The following minimal diagnostic also failed with `bwrap: No permissions to create a new namespace`.
+In Docker the control passed. The sandbox returned `sandbox_unavailable` with exit status 1. The following minimal diagnostic also failed with `bwrap: No permissions to create a new namespace`.
 
 ```sh
 docker compose -f compose.probe.yaml run --rm -T probe codex sandbox --permission-profile assessment -C /tmp -- /usr/bin/true
@@ -41,7 +41,7 @@ The offline backend module accepts only selected fields from confirmed professio
 
 ## Inference-only experiment
 
-Run this from the repository root after building the probe. Use only the disposable Compose project described above.
+For the Docker comparison, run this from the repository root after building the disposable probe.
 
 ```sh
 docker compose -f compose.probe.yaml run --rm -T probe python - < runner/test_inference.py
@@ -58,9 +58,34 @@ Findings for CLI 0.180.0 on 2026-12-28
 - A rejected tool call can still produce exit status zero and a valid final object. The runner must reject the entire operation on any tool event. JSONL inspection occurs after CLI processing, so it cannot enforce a preventive boundary by itself.
 - The synthetic requests for command execution, standard input, file and image reads, web search, MCP resources, subagents and patching were rejected. The native shell event returned an empty result. No monitored private marker, shell or test command was opened and no test output file named `executed` was created. An explicit read request for the temporary `auth.json` was rejected. The fake key stayed out of the request body and CLI output.
 
-These are offline regression checks. They do not verify ChatGPT sign-in, account-specific configuration, live model behavior or complete filesystem confinement. The original isolated-command test remains blocked. AI stays disabled in the application. Any change to the isolation design or provider requires owner approval.
+These are offline regression checks. They do not verify ChatGPT sign-in, account-specific configuration, live model behavior or complete filesystem confinement. The original Docker isolated-command test remains blocked. AI stays disabled in the application. Any change to the isolation design or provider requires owner approval.
 
 **Alternative for owner review.** Keep the existing provider contract and isolated container. Use a narrow Responses API client with [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), no tools or local execution dispatcher, and an explicit input allowlist. Reject any unexpected output before passing it to the local rubric. This would bring the optional API provider forward and require separate billing approval. No such client or account has been configured.
+
+## Rootless Podman probe
+
+**2026-12-28, Arch Linux.** The same Codex 0.180.0 probe passed under local Podman 6.2.1 with runc, cgroups v2 and the default seccomp profile. [Rootless Podman](https://docs.podman.io/en/latest/markdown/podman.1.html#rootless-mode) creates an outer user namespace. [Bubblewrap](https://github.com/containers/bubblewrap#user-namespaces) needs to create a further namespace inside the container. Verify both on the target host after runtime or policy changes.
+
+Reproduce from the repository root as a regular user. Compose builds the locked probe image. Only the image is transferred to local Podman. The tests use disposable containers, synthetic markers and a loopback Responses fixture. The application and database stay in Compose.
+
+```bash
+set -eo pipefail
+docker compose -f compose.probe.yaml build probe
+docker image save jobfinder-probe-probe:latest | podman --remote=false load
+sh scripts/probe-podman.sh
+```
+
+The [probe script](../scripts/probe-podman.sh) disables image pulls and proxy forwarding. It uses UID/GID 1000, an init process, no capabilities, no new privileges, a read-only root, only loopback, one CPU, 512 MiB and 96 PIDs. Both writable tmpfs mounts use `noexec,nosuid,nodev`. The [Podman U option](https://docs.podman.io/en/latest/markdown/podman-run.1.html#mount-type-type-type-specific-option) sets ownership of the temporary 0700 credential directory. There are no project or credential bind mounts, engine sockets, published ports or host policy changes.
+
+- Three checks passed for container restrictions, the bundled Bubblewrap and the actual `codex sandbox --permission-profile assessment` command. The supervisor compared namespace IDs for the live payload against its own. User, mount, PID and network namespaces all differed in each run.
+- A separate attempt to mount a new procfs with `bwrap --proc /proc` was denied. The assessment command ran without a visible `/proc/self`. The supervisor can observe the child from outside its sandbox. The six-operation isolation test returned `ok` (control `111111`, sandbox `000000`).
+- Both process tests passed, including cancellation of a child ignoring SIGTERM. All seven inference regressions passed. The synthetic credential read was rejected and the key stayed out of request bodies and CLI output. These tests also reproduced global instruction loading and the bundled catalog offering patch access. A passing regression suite alone cannot authorize real data.
+
+### Proposed integration for owner review
+
+Keep the UI, FastAPI, scheduler and PostgreSQL in Compose. Run only the fixed Codex runner with rootless Podman. First test an owner-started local launcher that forwards bounded, authenticated messages over standard input and output between a fixed `docker compose exec -T app` helper and the runner. Keep the existing operation IDs, status and cancellation contract. Never interpret messages as commands. No shared host directories, engine sockets in containers or published runner port. Test loss of the launcher and cancellation end to end.
+
+Start offline with an empty temporary home, pinned configuration and restricted catalog. Reject any tool event and validate every response again in FastAPI. Repeat the isolation tests on startup and fail closed. Before requesting approval for sign-in, verify a runner-only credential store with synthetic data, context filtering, and restricted outbound connectivity for the parent CLI while sandboxed commands remain offline. The cross-engine transport, online controls, authentication, provider quality and billing eligibility are unverified. This proposal requires approval to change the Docker-only runner design.
 
 ## Provider contract
 
@@ -76,7 +101,7 @@ The provider does inference only; the application computes normalized score, det
 
 ## Provider options
 
-**CodexProvider** stays disabled. The bounded follow-up on 2026-12-28 reproduced `sandbox_unavailable` with CLI 0.180.0. Neither the CLI help nor the [managed permissions reference](https://learn.chatgpt.com/docs/config-file/config-reference) established an alternative that meets the current isolation checks. Revisit when a supported change can be tested with the same controls.
+**CodexProvider** stays disabled. The Docker runner still returns `sandbox_unavailable` with CLI 0.180.0. The [rootless Podman probe](#rootless-podman-probe) passed offline. The proposed runtime change is pending owner approval.
 
 **OllamaProvider** is deferred. The [CPU pilots](OLLAMA_PILOT.md#final-4b-results) ruled out Qwen3 1.7B and 4B for automatic assessment on this laptop. The final 4B trial reached a host memory pressure threshold, with insufficient accuracy on completed postings. The isolated test server is stopped. No larger model or further Ollama trial is planned.
 
