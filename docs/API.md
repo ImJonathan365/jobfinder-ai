@@ -9,6 +9,14 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 
 Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
 
+## Phase 5 usage
+
+The [CV routes](#cvs) are implemented. Start with `GET /jobs/{id}/resume-input?language=en`. Use `es` for Spanish. Omit `template_id` to use the active template or built-in fallback, use 0 for the ATS default, or supply a reviewed version ID. The response contains the minimized `data`, selected template, optional assessment and cache IDs and `input_hash`.
+
+After review, post `{"language":"en","input_hash":"<reviewed hash>","confirmed":true}` with the same template selection. The initial POST can return a cached version with status 200. A fresh draft or regeneration returns 202. Poll the version until it leaves queued, running or cancelling. Changed input and incompatible work return 409. Rendering requires a separate review of the structured draft.
+
+For a revision, post `{"confirmed":true,"content":{"entries":[{"fact_id":"<confirmed UUID>","title":"Python","detail":"..."}]}}`. Optionally specify a different layout with `template_id`. The default is the saved parent template. At most 80 unique entries are accepted. Check `stale`, `files_available` and `error_code` before using a version. The approval body is `{"confirmed":true}` and cancellation uses `{}`.
+
 ## Phase 4 usage
 
 - `GET /ai/status` reports local bridge availability, for example `{"provider":"codex","model":"gpt-6-luna","enabled":false,"auth":"unchecked","reason":"bridge_disconnected"}`. A connected bridge reports `ready` and `subscription` (or `fixture` in tests). This local probe never starts the CLI, checks remote quota or affects readiness.
@@ -113,13 +121,15 @@ The example is illustrative, not a real discovery. Counts are cumulative; source
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| POST | `/jobs/{id}/resumes` | Generate CV content and render; request `language: en/es` and optional template ID; 202 |
+| GET | `/resume-template` | Built-in ATS LaTeX source |
+| GET | `/jobs/{id}/resume-input` | Review the reduced input for a requested language and template |
+| POST | `/jobs/{id}/resumes` | Request a new draft (202) or reuse a matching version (200) |
 | GET | `/jobs/{id}/resumes` | Resume history |
 | GET | `/resumes/{id}` | Content, revision references, state, warnings and artifact availability |
 | POST | `/resumes/{id}/revisions` | Save edited structured content and render as a new revision; 202 |
-| POST | `/resumes/{id}/regenerate` | Request a fresh AI draft and render, explicitly using current or original profile/template; 202 |
+| POST | `/resumes/{id}/regenerate` | Request a fresh draft with current profile and job, same language, selected layout (202) |
 | POST | `/resumes/{id}/cancel` | Cancel pending/running generation |
-| POST | `/resumes/{id}/approve` | Owner confirms successful revision for application use |
+| POST | `/resumes/{id}/approve` | Owner records approval of a current successful revision locally |
 | GET | `/resumes/{id}/pdf` | Inline PDF for browser preview; optional `?download=true` attachment |
 | GET | `/resumes/{id}/tex` | Download compiled revision's LaTeX source |
 

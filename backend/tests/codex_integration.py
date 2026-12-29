@@ -16,7 +16,7 @@ from app.ai.assessment import EvaluationInput
 from app.ai.bridge import ADDRESS
 from app.ai.codex import CodexProvider, ProviderError
 from tests.ollama_cases import CASES
-from tests import evaluation_flow
+from tests import evaluation_flow, resume_flow
 
 
 def post_case(index):
@@ -91,7 +91,10 @@ class Integration(unittest.TestCase):
     def test_05_evaluation_lifecycle(self):
         evaluation_flow.EvaluationFlow().test_revision_consent_and_history()
 
-    def test_06_disconnect(self):
+    def test_06_resume_versions(self):
+        resume_flow.ResumeFlow().test_versions()
+
+    def test_07_disconnect(self):
         self.stop_bridge()
         with self.assertRaises(ProviderError) as failure:
             self.provider.evaluate_job(EvaluationInput(description="Disconnected", facts=[]), Event(), consent=True)

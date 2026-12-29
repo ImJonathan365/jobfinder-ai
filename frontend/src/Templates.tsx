@@ -9,6 +9,7 @@ type Versions = Page<Omit<Template, 'latex_template'>> & { active_id: number | n
 
 export function Templates({ dirty, setDirty }: EditorProps) {
   const [versions, setVersions] = useState<Versions>()
+  const [starter, setStarter] = useState('')
   const [current, setCurrent] = useState<Template>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -27,6 +28,7 @@ export function Templates({ dirty, setDirty }: EditorProps) {
     setNotice('')
     setError('')
     try {
+      setStarter('')
       setCurrent(id ? await api<Template>(path + '/' + id) : undefined)
       setDirty(false)
     } catch (err) { setError(message(err)) }
@@ -43,6 +45,7 @@ export function Templates({ dirty, setDirty }: EditorProps) {
         name: form.get('name'), latex_template: form.get('latex_template'),
         reviewed: form.has('reviewed'), activate: form.has('activate'),
       })
+      setStarter('')
       setCurrent(template)
       setDirty(false)
       setNotice('Version ' + template.version + ' saved.')
@@ -64,11 +67,23 @@ export function Templates({ dirty, setDirty }: EditorProps) {
 
   return <>
     <h1 className="title">CV templates</h1>
-    <p className="subtitle">Keep your own reviewed LaTeX source here. Saving creates a new version. No code is compiled or executed.</p>
+    <p className="subtitle">Keep your own reviewed LaTeX source here. Saving creates a new version. The CV editor renders only supported ATS layouts.</p>
     <div className="editor">
       <aside>
         <div className="side">
-          <button onClick={() => view()} disabled={busy || !current} aria-pressed={!current}>+ New template</button>
+          <button onClick={() => view()} disabled={busy || (!current && !starter)} aria-pressed={!current && !starter}>+ New template</button>
+          <button disabled={busy || !!starter} aria-pressed={!!starter} onClick={async () => {
+            if (!canLeave(dirty)) return
+            setBusy(true)
+            try {
+              setStarter((await api<{latex_template: string}>('/resume-template')).latex_template)
+              setCurrent(undefined)
+              setDirty(false)
+              setNotice('')
+              setError('')
+            } catch (err) { setError(message(err)) }
+            finally { setBusy(false) }
+          }}>Use ATS starter</button>
           {versions?.items.map(item => <button key={item.id} onClick={() => view(item.id)}
             disabled={busy || item.id === current?.id} aria-pressed={current?.id === item.id}>
             <span className="block text-xs text-muted">Version {item.version}{item.id === versions.active_id && ' · Active'}</span>
@@ -77,7 +92,8 @@ export function Templates({ dirty, setDirty }: EditorProps) {
         </div>
         {versions && <Pagination data={versions} change={load} />}
       </aside>
-      <form className="panel" key={current?.id || 0} onSubmit={save} onChange={() => setDirty(true)}>
+      <form className="panel" key={current?.id || (starter ? 'starter' : 0)} onSubmit={save} onChange={() => setDirty(true)}>
+        <p className="mb-4 text-sm leading-6">Use the ATS starter to change font size (10, 11 or 12pt), margin (0.6–1.0in in 0.1 steps) or paragraph spacing (2–8pt). Keep all other source unchanged. Other templates can be stored for reference.</p>
         {notice && !dirty && <p role="status" className="notice">{notice}</p>}
         {current && <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="subheading">Version {current.version}</h2>
@@ -97,7 +113,7 @@ export function Templates({ dirty, setDirty }: EditorProps) {
           </label>
           <label className="field">LaTeX source
             <textarea name="latex_template" className="font-mono" rows={15} required
-              maxLength={100000} spellCheck={false} defaultValue={current?.latex_template} />
+              maxLength={100000} spellCheck={false} defaultValue={current?.latex_template ?? starter} />
           </label>
           <label className="check"><input type="checkbox" name="reviewed" required />I reviewed this source and trust its contents.</label>
           <label className="check"><input type="checkbox" name="activate" defaultChecked />Make the new version active</label>

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fact_id", "title", "detail"],
+        "properties": {
+          "fact_id": {"type": "string"},
+          "title": {"type": "string"},
+          "detail": {"type": "string"}
+        }
+      }
+    }
+  }
+}

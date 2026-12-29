@@ -40,12 +40,17 @@ def serve(mode: str) -> None:
     for _ in range(10):
         if not select([sys.stdin.buffer], [], [], max(0, deadline - monotonic()))[0]:
             return
-        frame = read_frame()
+        try:
+            frame = read_frame()
+        except EOFError:
+            return
         if previous and frame == {"cancel": previous}:
             if not select([sys.stdin.buffer], [], [], max(0, deadline - monotonic()))[0]:
                 return
             frame = read_frame()
-        require(frame.keys() == {"id", "evaluate_job"} and re.fullmatch("[a-f0-9]{32}", frame["id"]))
+        resume = "draft_resume" in frame
+        task = "draft_resume" if resume else "evaluate_job"
+        require(frame.keys() == {"id", task} and re.fullmatch("[a-f0-9]{32}", frame["id"]))
         operation = frame["id"]
         previous = operation
         metrics = {}
@@ -58,7 +63,7 @@ def serve(mode: str) -> None:
                         raise Failure("cancelled")
                     raise Failure("unsafe_execution")
             budget(limits)
-            result = evaluate(operation, frame["evaluate_job"], None, metrics)
+            result = evaluate(operation, frame[task], None, metrics, resume=resume)
             body = json.dumps(result)
             tokens = json.loads(subscription(CACHE))["tokens"]
             if any(value in body for value in (session, *[tokens[k] for k in (

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from app.ai.assessment import Assessment, EvaluationInput, assess
 from app.ai.bridge import ADDRESS, FIXTURE, MAX_BYTES, MODEL, verify_peer
+from app.resumes.content import Content, DraftInput
 
 _busy = Lock()
 
@@ -48,6 +49,23 @@ class CodexProvider:
         )
 
     def evaluate_job(self, data: EvaluationInput, cancel: Event, *, consent: bool = False) -> Assessment:
+        result = self._invoke("evaluate_job", data, cancel, consent)
+        try:
+            assess(data, result)
+            return Assessment.model_validate(result)
+        except ValueError:
+            raise ProviderError("invalid_output") from None
+
+    def draft_resume(self, data: DraftInput, cancel: Event, *, consent: bool = False) -> Content:
+        result = self._invoke("draft_resume", data, cancel, consent)
+        try:
+            content = Content.model_validate(result)
+            content.check(data)
+            return content
+        except ValueError:
+            raise ProviderError("invalid_output") from None
+
+    def _invoke(self, task: str, data: EvaluationInput, cancel: Event, consent: bool) -> dict:
         if consent is not True:
             raise UnsafeExecution()
         if cancel.is_set():
@@ -55,7 +73,7 @@ class CodexProvider:
         if not _busy.acquire(blocking=False):
             raise ProviderError("busy")
         try:
-            return self._evaluate(data, cancel)
+            return self._exchange(task, data, cancel)
         except OSError:
             raise ProviderError("provider_unavailable") from None
         except (ValueError, RecursionError):
@@ -63,9 +81,9 @@ class CodexProvider:
         finally:
             _busy.release()
 
-    def _evaluate(self, data: EvaluationInput, cancel: Event) -> Assessment:
+    def _exchange(self, task: str, data: EvaluationInput, cancel: Event) -> dict:
         operation = secrets.token_hex(16)
-        request = {"id": operation, "evaluate_job": data.model_dump()}
+        request = {"id": operation, task: data.model_dump()}
         frame = json.dumps(request, ensure_ascii=False).encode() + b"\n"
         if len(frame) > MAX_BYTES:
             raise ProviderError("input_too_large")
@@ -105,5 +123,4 @@ class CodexProvider:
             raise ProviderError("invalid_output")
         if cancel.is_set():
             raise ProviderError("cancelled")
-        assess(data, reply["result"])
-        return Assessment.model_validate(reply["result"])
+        return reply["result"]

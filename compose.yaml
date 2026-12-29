@@ -26,6 +26,8 @@ services:
     environment: *database
     secrets: [db_password]
     networks: [default, database]
+    volumes:
+      - artifacts:/data/artifacts
     ports: ["127.0.0.1:8000:8000"]
     user: "${APP_UID:-1000}:1000"
     init: true
@@ -50,6 +52,7 @@ networks:
 
 volumes:
   pgdata:
+  artifacts:
 
 secrets:
   db_password:

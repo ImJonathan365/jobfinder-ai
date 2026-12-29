@@ -7,6 +7,14 @@ services:
     environment:
       POSTGRES_DB: jobfinder_tests
   app:
+    build:
+      target: tests
+    volumes: !override
+      - type: tmpfs
+        target: /data/artifacts
+        tmpfs:
+          mode: 01777
+          size: 67108864
     ports: !reset []
     environment:
       POSTGRES_DB: jobfinder_tests

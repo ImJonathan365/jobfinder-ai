@@ -38,7 +38,7 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `applications` | Company policy, review, authorized submission, status and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Target directory layout. Phase 4 includes the SPA, core, profile, jobs, sources, search and assessment modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
+Target directory layout. Phase 5 includes the SPA, core, profile, jobs, sources, search, assessment and CV modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
 
 ```text
 frontend/src/{api,components,features,pages}/
@@ -46,7 +46,7 @@ backend/app/{core,profile,sources,jobs,search,ai,resumes,applications}/
 backend/alembic/
 backend/tests/
 runner/                 # Small internal Codex adapter
-templates/              # Default trusted LaTeX template, no personal data
+backend/app/resumes/render.py  # Trusted ATS layout and offline Tectonic rendering
 docs/
 compose.yaml
 .env.example
@@ -60,7 +60,7 @@ A user selects one saved job, reviews its reduced input, then explicitly request
 
 ## Search workflow
 
-The diagram includes a future opt-in assessment loop. Phase 4 keeps model requests separate from discovery and scheduling.
+The diagram includes a future opt-in assessment loop. The current application keeps model requests separate from discovery and scheduling.
 
 ```mermaid
 sequenceDiagram
@@ -136,7 +136,7 @@ flowchart TD
     S --> H["Record confirmed or uncertain outcome"]
 ```
 
-Use a simple text-first default template. AI outputs structured content referring to profile facts, not TeX, executable commands, or application actions. User may edit the structured draft and owner-controlled template; render each revision with a fixed Jinja environment, LaTeX escaping, and Tectonic restrictions. Only owner-authored/reviewed templates are trusted; never compile TeX from job descriptions or AI. Preview and download original PDF bytes. Re-render after edits; retain the last successful revision on failure.
+The [CV workflow](CV_WORKFLOW.md) uses the same bounded background worker as assessments. A fresh generation reuses current requirement excerpts when available and returns a draft for review. The single-column ATS template is bundled with the renderer. AI outputs structured content referring to profile facts, not TeX, executable commands, or application actions. User may edit the structured draft and owner-controlled template; render each revision with a fixed Jinja environment, LaTeX escaping, and Tectonic restrictions. Only owner-authored/reviewed templates are trusted; never compile TeX from job descriptions or AI. Preview and download original PDF bytes. Re-render after edits; retain the last successful revision on failure.
 
 Automatic submission is a later extension and opt-in. After a manual or scheduled discovery/assessment run, the backend can identify opted-in employers and prepare a candidate CV for jobs meeting the configured threshold. Only the separate deterministic application service may submit after rechecking every gate, including approved CV content and declarations; otherwise it creates a pending-review record. This is not a Codex tool call, and cancelling a run prevents any further automatic submissions originating from it. See [Requirements](REQUIREMENTS.md) for the mandatory gate and [Roadmap](ROADMAP.md) for the release boundary.
 

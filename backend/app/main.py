@@ -16,6 +16,7 @@ from app.ai.service import Evaluator
 from app.core.database import ROOT, database_ready, schema_heads
 from app.jobs.routes import router as jobs
 from app.profile.routes import router as profile
+from app.resumes.routes import router as resumes
 from app.search.routes import router as search
 from app.search.service import SearchManager
 from app.sources.routes import router as sources
@@ -39,6 +40,7 @@ app = FastAPI(title="JobFinder AI", docs_url=None, redoc_url=None, lifespan=life
 app.include_router(profile)
 app.include_router(jobs)
 app.include_router(assessments)
+app.include_router(resumes)
 app.include_router(sources)
 app.include_router(search)
 expected_heads = schema_heads()
@@ -77,8 +79,9 @@ async def local_requests(
             return error(413, "invalid_size", "Provide a JSON body up to 2 MB.")
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
+    ancestors = "'self'" if response.headers.get("content-type") == "application/pdf" else "'none'"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        f"default-src 'self'; frame-ancestors {ancestors}; base-uri 'none'; object-src 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response

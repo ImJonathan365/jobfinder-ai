@@ -10,7 +10,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
-from assessment import Failure, LIMIT, PROMPT, SCHEMA, evaluate, read_frame
+from assessment import CV_PROMPT, CV_SCHEMA, Failure, LIMIT, PROMPT, SCHEMA, evaluate, read_frame
 from isolation import ROOT, probe
 from test_inference import Fixture, call, message
 
@@ -26,15 +26,18 @@ class Responses(Fixture):
         request = json.loads(body)
         if self.server.token.encode() in body or self.server.marker.encode() in body:
             return self.send_error(400)
-        if request["text"]["format"]["schema"] != json.loads(SCHEMA.read_text()):
+        schema = request["text"]["format"]["schema"]
+        resume = schema == json.loads(CV_SCHEMA.read_text())
+        prefix = CV_PROMPT if resume else PROMPT
+        if not resume and schema != json.loads(SCHEMA.read_text()):
             return self.send_error(400)
         for tool in request.get("tools", []):
             if tool.get("name") != "message_user" or [t["name"] for t in tool["tools"]] != ["request_user_input"]:
                 return self.send_error(400)
         # The second turn of a rejected tool request may include a tool result.
         text = next(c["text"] for item in request["input"] if item.get("role") == "user"
-                    for c in item["content"] if c.get("text", "").startswith(PROMPT))
-        data = json.loads(text.removeprefix(PROMPT))
+                    for c in item["content"] if c.get("text", "").startswith(prefix))
+        data = json.loads(text.removeprefix(prefix))
         description = data["description"]
         if description == "Fixture quota":
             error = {"type": "insufficient_quota", "code": "insufficient_quota", "message": "Insufficient quota"}
@@ -52,6 +55,12 @@ class Responses(Fixture):
         if description == "Fixture tool" and request["input"][-1].get("role") == "user":
             return self.respond(call("read_file", file_path="/codex-home/auth.json"), 1)
         answer = message()
+        if resume:
+            text = "Desarrollé scripts de prueba." if data["language"] == "es" else "Built synthetic scripts."
+            answer["content"][0]["text"] = json.dumps({"entries": [
+                {"fact_id": "F1", "title": "Python", "detail": text},
+            ]})
+            return self.respond(answer, 1)
         excerpt = description.splitlines()[0]
         if description == "Fixture unsupported":
             excerpt = "Absent from the posting"
@@ -111,12 +120,14 @@ def serve(server: ThreadingHTTPServer) -> None:
         frame = read_frame()
         if previous and frame == {"cancel": previous}:  # Cancellation crossed a completed reply.
             continue
-        if frame.keys() != {"id", "evaluate_job"} or not re.fullmatch("[a-f0-9]{32}", frame["id"]):
+        resume = "draft_resume" in frame
+        task = "draft_resume" if resume else "evaluate_job"
+        if frame.keys() != {"id", task} or not re.fullmatch("[a-f0-9]{32}", frame["id"]):
             raise ValueError
         operation = frame["id"]
         previous = operation
         try:
-            result = evaluate(operation, frame["evaluate_job"], server.server_port)
+            result = evaluate(operation, frame[task], server.server_port, resume=resume)
             if any(secret in json.dumps(result) for secret in (session, server.token, server.marker)):
                 raise Failure("unsafe_execution")
         except Failure as failure:

@@ -43,7 +43,9 @@ def forward(conn: socket.socket, session: str) -> None:
         if not frame.endswith(b"\n") or len(frame) > MAX_BYTES:
             return
         request = json.loads(frame)
-        if not isinstance(request, dict) or request.keys() != {"id", "evaluate_job"}:
+        if not isinstance(request, dict) or request.keys() not in (
+            {"id", "evaluate_job"}, {"id", "draft_resume"},
+        ):
             return
         send(request)
         # A half-close requests cancellation. Drain its acknowledgement before reuse.

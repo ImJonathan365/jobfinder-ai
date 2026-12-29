@@ -20,6 +20,7 @@ from app.core.database import engine
 from app.jobs.models import Job
 from app.profile.models import Profile, Revision
 from app.profile.schemas import ProfileData
+from app.resumes.models import Resume
 
 
 def inputs(db: Session, job_id: int, *, lock=False):
@@ -39,7 +40,7 @@ def inputs(db: Session, job_id: int, *, lock=False):
     return data, digest, job.content_revision, revision.id
 
 
-def finish(row: Evaluation, status: str, error: str | None = None):
+def finish(row: Evaluation | Resume, status: str, error: str | None = None):
     row.status = status
     row.error_code = error
     row.finished_at = datetime.now(UTC)
@@ -54,8 +55,15 @@ class Evaluator:
 
     def recover(self) -> None:
         with Session(engine) as db, db.begin():
-            for row in db.scalars(select(Evaluation).where(Evaluation.status.in_(ACTIVE))):
-                finish(row, "interrupted", "process_restarted")
+            for model in (Evaluation, Resume):
+                for row in db.scalars(select(model).where(model.status.in_(ACTIVE))):
+                    finish(row, "interrupted", "process_restarted")
+
+    def check_available(self) -> None:
+        if self.closed:
+            raise HTTPException(503, "Application is shutting down.")
+        if self.stops:
+            raise HTTPException(409, "Another assessment or CV operation is active.")
 
     def start(self, job_id: int, digest: str, refresh: bool) -> tuple[UUID, bool]:
         with self.lock:
@@ -73,6 +81,7 @@ class Evaluator:
                         ).order_by(Evaluation.finished_at.desc()).limit(1))
                         if cached:
                             return cached, True
+                    self.check_available()
                     if not CodexProvider().health().enabled:
                         raise HTTPException(503, "Start the Codex bridge before requesting an assessment.")
                     identifier = uuid4()
@@ -125,11 +134,11 @@ class Evaluator:
             with self.lock:
                 self.stops.pop(identifier, None)
 
-    def cancel(self, identifier: UUID) -> None:
+    def cancel(self, identifier: UUID, model=Evaluation) -> None:
         with self.lock, Session(engine) as db, db.begin():
-            row = db.get(Evaluation, identifier, with_for_update=True)
+            row = db.get(model, identifier, with_for_update=True)
             if not row:
-                raise HTTPException(404, "Assessment not found.")
+                raise HTTPException(404, "Operation not found.")
             if row.status in ACTIVE:
                 row.status = "cancelling"
                 if identifier in self.stops:

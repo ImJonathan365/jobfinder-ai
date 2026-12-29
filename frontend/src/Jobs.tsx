@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, label, localDate, message, modes, request, type Page } from './api'
 import { canLeave, Options, Pagination } from './common'
 import { Landscape } from './Landscape'
+import { Resumes } from './Resumes'
 import { Assessment } from './Assessment'
 
 const statuses = ['new', 'saved', 'in_review', 'applied', 'interview', 'offer', 'rejected', 'not_interested', 'archived']
@@ -69,7 +70,8 @@ function ImportForm({ onSave, cancel, setDirty }: Dirty & {
   </form>
 }
 
-function JobDetails({ initial, back }: { initial: Detail, back: () => void }) {
+function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => void } & Dirty) {
+  const [cv, setCV] = useState(false)
   const [job, setJob] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -81,6 +83,7 @@ function JobDetails({ initial, back }: { initial: Detail, back: () => void }) {
     finally { setBusy(false) }
   }
 
+  if (cv) return <Resumes job={job} back={() => setCV(false)} setDirty={setDirty} />
   return <>
     <button className="link mb-5" onClick={back}>← Back to jobs</button>
     <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
@@ -93,6 +96,7 @@ function JobDetails({ initial, back }: { initial: Detail, back: () => void }) {
         <p className="leading-7 whitespace-pre-wrap">{job.description_text}</p>
       </article>
       <aside className="panel row-start-1 md:col-start-2">
+        <button className="primary mb-5 w-full" onClick={() => { setCV(true); window.scrollTo(0, 0) }}>Tailor CV</button>
         <label className="field">Tracking status
           <select value={job.tracking_status} disabled={busy} onChange={e => track(e.target.value)}>
             <Options values={statuses} />
@@ -163,7 +167,7 @@ export function Jobs({ setDirty }: Dirty) {
     }} />
   if (view !== 'list') return <>
     {notice && <p className="notice" role="status">{notice}</p>}
-    <JobDetails initial={view} back={() => { setNotice(''); back() }} />
+    <JobDetails initial={view} setDirty={setDirty} back={() => { setNotice(''); back() }} />
   </>
 
   return <>

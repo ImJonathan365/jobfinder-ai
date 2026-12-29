@@ -17,6 +17,6 @@ COPY isolation.py process.py test_process.py ./
 FROM checks
 COPY --from=cli /usr/local/bin/codex /usr/local/bin/codex
 COPY --from=cli /usr/local/bin/bwrap /usr/local/bin/bwrap
-COPY assessment.py assessment.json offline.py test_inference.py ./
+COPY assessment.py assessment.json resume.json offline.py test_inference.py ./
 COPY account.py test_account.py egress.py ./
 COPY usage.py live.py ./

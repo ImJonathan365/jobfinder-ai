@@ -4,7 +4,7 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Rendering and applications are deferred.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Application tracking is deferred.
 
 The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
 
@@ -31,6 +31,14 @@ erDiagram
     EMPLOYERS ||--o| APPLICATION_POLICIES : opts_in
     APPLICATIONS ||--o{ APPLICATION_EVENTS : records
 ```
+
+## Phase 5 persistence
+
+Each request gets a UUID and references the job and its content revision, the immutable profile snapshot, a language, the model and prompt version, the template (null for the built-in ATS version) and an optional current evaluation. The reviewed generation input hash identifies reusable drafts. An edit retains that input provenance. Rendering stores separate SHA-256 digests for the exact PDF and UTF-8 TeX bytes.
+
+A draft needs an explicit human check before the local renderer creates a new version with a parent reference. Each edit and regeneration appends a row. Successful rendering and owner approval are separate states. A profile or job change marks old versions stale while preserving access to prior files. The API refuses approval of stale, missing or modified output. The partial unique index limits active CV work. Startup marks abandoned work interrupted.
+
+The private volume stores each pair at `/data/artifacts/<revision UUID in hex>/resume.{pdf,tex}`. The application derives both filenames from the ID. No client-supplied path enters storage. The [CV workflow](CV_WORKFLOW.md) describes handling and limits.
 
 ## Phase 4 persistence
 
@@ -61,7 +69,7 @@ Common audit fields `created_at` and `updated_at` are omitted below. Revisions/e
 | `search_runs` | `id` UUID, `trigger` (manual/scheduled), `profile_revision_id` FK, `config_snapshot` JSONB, `status`, `phase`, `started_at`, `finished_at`, `cancel_requested_at`, `counts` JSONB, `error_code`, redacted error summary. |
 | `search_source_results` | `id`, `run_id` FK, `source_id` FK, unique pair, `status`, `counts` JSONB, timestamps, `error_code` and redacted summary. |
 | `evaluations` | `id` UUID, `job_id` FK, `profile_revision_id` FK, `job_content_revision`, `provider`, `model`, `prompt_version`, `rubric_version`, `input_hash`, `status`, `score` nullable (check 0-100), `result` JSONB, `error_code`, `started_at`, `finished_at`. Multiple results retained; only successful current revisions count as current. |
-| `resumes` | `id` UUID, `job_id` FK, `profile_revision_id` FK, `template_id` FK, `job_content_revision`, `language` (en/es), optional `parent_id` self-FK, `status`, validated `content` JSONB, `provider`/model/prompt metadata nullable, `tex_path` and `pdf_path` relative and nullable, `pdf_sha256`, `approved_at`, `error_code`, redacted summary. Each edit/render or regeneration creates a new revision, not an overwrite. |
+| `resumes` | UUID primary key, job, profile revision, optional evaluation, template and parent references, job content revision, language, model, prompt version, input hash, status, validated JSONB content, PDF and TeX digests, redacted error code, start, finish and approval timestamps. |
 | `applications` | One row per `job_id` (unique FK), optional `resume_id` FK, `mode` (manual/automatic), `status`, `submitted_at`, `external_receipt_id` nullable, `notes`, `updated_at`. |
 | `application_events` | `id`, `application_id` FK, `action`, `outcome`, `actor` (user/system), `attempt_id` nullable UUID, `details` JSONB redacted, `created_at`. Append-only during normal use; retention purge explicit. |
 | `application_policies` (future) | `employer_id` unique FK, `enabled` default false, `minimum_score` check 0-100, `consent_version`, `confirmed_scope` JSONB (specific authorized source, CV policy, declaration text hashes/answers/evidence refs), `confirmed_at`, `revoked_at` nullable. Keep sensitive values out of logs; re-confirm changed wording or data. |
@@ -76,7 +84,7 @@ Profile snapshot JSONB is deliberately simple for a single user. Validate with P
 
 Assessment: summary, requirements array (stable requirement ID, source excerpt, mandatory/desirable/unclear classification, met/missing/unknown status, profile fact IDs, rationale), uncertainties, counts, insufficient-evidence indicator. Backend validates references, computes score, and stores the source/profile revision used. Persist a minimal job excerpt/snapshot needed to explain the result, subject to source terms.
 
-CV: ordered sections, localized heading/summary, entries and bullets with fact references, language. Renderer inserts contact fields locally. Persist the validated content and snapshot references; require a new revision after owner edits. Missing PDF/TeX artifacts are a recoverable error, not a successful preview.
+CV content contains ordered entries with a title, description and fact reference. The renderer derives localized section headings from the language and cited records. Renderer inserts contact fields locally. Persist the validated content and snapshot references; require a new revision after owner edits. Missing PDF/TeX artifacts are a recoverable error, not a successful preview.
 
 ## Identities, deduplication, and indexes
 
@@ -93,7 +101,7 @@ CV: ordered sections, localized heading/summary, entries and bullets with fact r
 | --- | --- |
 | Search run | queued -> running -> succeeded / partial / failed; queued or running -> cancelling -> cancelled; abandoned active -> interrupted. Partial means some work failed, was unavailable, or hit a limit. |
 | Search source result | pending, running, succeeded, partial, failed, skipped, cancelled, interrupted |
-| Evaluation / resume | queued, running, cancelling, succeeded, failed, cancelled, interrupted; stale is derived from revision mismatch. |
+| Evaluation / resume | queued, running, cancelling, draft (CV only), succeeded, failed, cancelled, interrupted. Revision mismatch determines staleness. |
 | Job tracking | new, saved, in_review, applied, interview, offer, rejected, not_interested, archived. Owner may correct manually. |
 | Application | pending_review, ready, sending, submitted, failed, unknown, withdrawn. Manual submitted status is user-reported, not an external receipt. No resend from submitted/unknown without verified reconciliation. |
 

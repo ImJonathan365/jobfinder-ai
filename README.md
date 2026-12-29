@@ -2,7 +2,7 @@
 
 A personal, local-first job search assistant for Costa Rica.
 
-**Phase 4 (Codex assessment)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler. The optional runner sends only reviewed assessment inputs to OpenAI. All other features work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
+**Phase 5 (bilingual CVs)** runs locally with React, FastAPI, PostgreSQL, Alembic, APScheduler and Tectonic. Only explicitly reviewed assessment and CV requests go to OpenAI. Local editing, rendering, downloads and job search work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
 
 ## Available now
 
@@ -10,7 +10,8 @@ A personal, local-first job search assistant for Costa Rica.
 - **Job fit** in a job's details shows the score, source excerpts, cited evidence, unknowns and assessment history. Use **Filters** to set a minimum score or choose **Best fit first**.
 - **Discover** searches selected Greenhouse boards. It shows progress, cancellation, run history, per-board results and daily scheduling. No boards are preconfigured and the schedule starts disabled.
 - **Profile** stores contact details, summary, work experience, education, certifications, skills, projects, languages and preferences. Save each section before switching. Confirm only accurate records. Editing a confirmed fact clears its confirmation. Earlier revisions stay in the local database.
-- **CV templates** saves reviewed LaTeX as text. Open a version to edit a copy or make it active. No template is supplied or selected by default.
+- **Tailor CV** on a job creates an English or Spanish draft with evidence, editing, text and PDF previews, downloads and version history.
+- **CV templates** stores reviewed LaTeX versions. Use **Use ATS starter** to customize the built-in one-column layout.
 - **System status** checks the application and database on entry and on **Refresh**.
 
 ## Find jobs with Greenhouse
@@ -35,9 +36,19 @@ bash scripts/codex-bridge.sh --live
 3. Review mandatory and desirable requirements and expand each item for evidence. Use **Cancel** to stop active work. Already submitted input may have consumed quota. Profile and job changes mark past assessments outdated. **Review for reassessment** allows a new request.
 4. When the bridge is stopped, `sh scripts/codex-account.sh usage` checks subscription windows without inference. Check account billing settings separately. JobFinder has no paid fallback. See [limits and safeguards](docs/AI_INTEGRATION.md#live-assessments) and the [ten-case results](docs/CODEX_PILOT.md).
 
+## Tailor a CV
+
+1. Confirm your full name and contact record in **Profile**, then confirm the professional records you can substantiate. Only earned certifications are eligible. The renderer adds contact fields locally.
+2. Start the bridge as described above for a new draft. Open **Jobs → select a job → Tailor CV**. Choose English or Spanish and the active template or **ATS default**. A current assessment supplies relevant requirement excerpts. Otherwise drafting uses the job description directly. It never requests a new assessment.
+3. Choose **Review draft input**. Check the free text for private details before **Send to Codex**. A matching saved version can be reopened without using quota. **Regenerate** requests a fresh draft in that version's language using current profile and job data.
+4. Check each translated title and description against the source shown alongside it. Correct, reorder or remove entries. Verify the text before **Save version and render PDF**. The previous version remains available. Edits and layout changes compile locally, including when Codex is offline.
+5. Review the saved PDF or switch to text. Use **Download PDF** or **Download LaTeX**. Both files contain personal details. **Approve saved CV** records a local decision only. Nothing is submitted.
+6. Supported templates start from the ATS layout. Adjust font size (10–12pt), margins (0.6–1.0in in 0.1in steps) and paragraph spacing (2–8pt). Other LaTeX can be stored for reference. Select **ATS default** if the active source is incompatible.
+
+See [CV security and testing](docs/CV_WORKFLOW.md) for limits, offline rendering and validation.
+
 ## Planned scope
 
-- Generate, edit, preview, regenerate, and download a truthful CV as LaTeX and PDF.
 - Track applications and optionally submit them through explicitly authorized integrations. Automatic submission is disabled by default and may remain unavailable for particular sources.
 
 The initial product is for one person on one computer. It is not a SaaS platform, a recruitment service, or an unrestricted web-scraping agent.
@@ -51,10 +62,10 @@ The initial product is for one person on one computer. It is not a SaaS platform
 | Persistence | PostgreSQL |
 | Scheduling | APScheduler 3.x, in-process |
 | AI | Codex CLI via CodexProvider; other providers deferred |
-| CV | Jinja2, LaTeX, Tectonic, browser PDF viewer |
+| CV | Jinja2 3.1.6, LaTeX, Tectonic 0.17.0, browser PDF viewer |
 | Runtime | Docker Compose for the application and database, rootless Podman for the isolated Codex runner |
 
-All dependencies run in containers. Use Docker Engine 28+ with the Compose plugin on Linux. The application publishes one loopback port. There are no user accounts.
+All dependencies run in containers. Use Docker Engine 28+ with the Compose plugin on x86-64 Linux. The application publishes one loopback port. There are no user accounts.
 
 ## Quick start
 

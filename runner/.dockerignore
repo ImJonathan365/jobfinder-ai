@@ -7,6 +7,7 @@
 !config.toml
 !assessment.py
 !assessment.json
+!resume.json
 !offline.py
 !test_inference.py
 !egress.py
