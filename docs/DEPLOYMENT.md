@@ -10,11 +10,12 @@ Phase 3 runs only `app` and `db`. The multi-stage Dockerfile builds the SPA usin
 | --- | --- | --- | --- |
 | `app` | FastAPI, React static build, APScheduler, Tectonic | `127.0.0.1:8000:8000` only | `artifacts:/data/artifacts`; DB credential secret |
 | `db` | PostgreSQL 17 | None | `pgdata:/var/lib/postgresql/data`; DB credential secret |
-| Codex runner (rootless Podman only) | Pinned official Codex CLI, offline integration | None | Disposable private tmpfs for synthetic credentials |
+| Codex runner (rootless Podman only) | Pinned official Codex CLI, offline integration and separate account commands | None | Disposable CLI home, dedicated Podman volume for subscription credentials |
+| Codex TLS helper (temporary rootless Podman container) | Restricted HTTPS tunnels for account checks and sign-in | None | Socket volume only |
 
 Build the frontend in a Node build stage; copy only compiled assets into a slim Python/Debian runtime alongside pinned Python dependencies and Tectonic. Use a separate lean runner image. Pre-cache the chosen Tectonic support bundle and verify offline rendering. Use official PostgreSQL image and pinned major/patch tags (review changes before upgrading); a new major may change storage paths and needs a migration/restore plan.
 
-Use the internal Docker network for app/db. The [offline Codex bridge](AI_INTEGRATION.md#offline-bridge) uses two anonymous pipes. The runner has no external network, published port, engine socket, shared host directory or database access. Only the isolated test stack can submit synthetic evaluations. The owner must approve online testing separately.
+Use the internal Docker network for app/db. The [offline Codex bridge](AI_INTEGRATION.md#offline-bridge) uses two anonymous pipes. The runner has no external interface, published port, engine socket, shared host directory or database access. Only the isolated test stack can submit synthetic evaluations. The separate [account launcher](AI_INTEGRATION.md#authentication-in-rootless-podman) temporarily starts a credential-free TLS helper using Podman's rootless pasta network. It requires no changes to Compose or host security settings.
 
 The application container can serve SPA and API on the same port; route API and artifacts before SPA fallback. Inside the container Uvicorn listens on 0.0.0.0; publish only on host IPv4 loopback. No host networking, implicit all-interface ports or public reverse proxy.
 

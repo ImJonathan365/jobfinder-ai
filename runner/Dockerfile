@@ -7,7 +7,7 @@ RUN cp node_modules/@openai/codex-linux-*/vendor/*/bin/codex /usr/local/bin/ && 
     codex --version && bwrap --version
 
 FROM python:3.13.18-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS checks
-RUN install -d -m 0700 -o 1000 -g 1000 /codex-home
+RUN install -d -m 0700 -o 1000 -g 1000 /codex-home /run/egress /run/secrets
 ENV CODEX_HOME=/codex-home HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /opt/jobfinder
 USER 1000:1000
@@ -18,3 +18,4 @@ FROM checks
 COPY --from=cli /usr/local/bin/codex /usr/local/bin/codex
 COPY --from=cli /usr/local/bin/bwrap /usr/local/bin/bwrap
 COPY assessment.py assessment.json offline.py test_inference.py ./
+COPY account.py test_account.py egress.py ./

@@ -16,6 +16,7 @@ include_instructions = false
 ":minimal" = "read"
 "/codex-home" = "deny"
 "/run/secrets" = "deny"
+"/run/egress" = "deny"
 # The probe verifies parent process isolation even when procfs is absent.
 "/opt/jobfinder" = "deny"
 "/etc/codex" = "deny"

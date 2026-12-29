@@ -5,7 +5,7 @@
 - Use one FastAPI application for domain logic and one PostgreSQL database. Keep modules in one deployable codebase; do not introduce microservices, Redis, Celery, Kubernetes, or event brokers.
 - Build the React SPA with Vite in a Docker build stage and serve it from FastAPI (same origin). Use Vite's proxy only in an optional development override.
 - Run a single Uvicorn worker in normal use. Start APScheduler and a bounded background task manager in the FastAPI lifespan; use ordinary REST polling for progress, not WebSockets or a distributed queue.
-- Run only the Codex adapter in rootless Podman. The owner approved this exception after the Docker sandbox failed and the same image passed the Podman isolation probe. A [local launcher](AI_INTEGRATION.md#offline-bridge) connects the two processes over anonymous pipes. No database, CV files, host workspace or engine sockets in the runner. The application and PostgreSQL stay in Compose.
+- Run only the Codex adapter in rootless Podman. The owner approved this exception after the Docker sandbox failed and the same image passed the Podman isolation probe. A [local launcher](AI_INTEGRATION.md#offline-bridge) connects the two processes over anonymous pipes. No database, CV files, host workspace or engine sockets in the runner. The application and PostgreSQL stay in Compose. For [account operations](AI_INTEGRATION.md#authentication-in-rootless-podman), an ephemeral Podman helper enforces the destination allowlist outside the runner. The helper never mounts the credential store.
 - Use synchronous SQLAlchemy 2.x sessions scoped to a request or short background operation. Run blocking I/O off the event loop. Commit per batch/item; never hold a DB transaction across a network or AI call.
 
 ## Components

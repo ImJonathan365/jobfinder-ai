@@ -9,3 +9,6 @@
 !assessment.json
 !offline.py
 !test_inference.py
+!egress.py
+!account.py
+!test_account.py

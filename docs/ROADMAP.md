@@ -26,6 +26,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Phase 4 offline integration (2026-12-28).** The owner approved running Codex alone in rootless Podman. The [offline bridge](AI_INTEGRATION.md#offline-bridge) passed ten synthetic cases through FastAPI and the CLI. The loopback fixture tests transport and validation only. Restricted online access, owner sign-in, live quality and latency, storage and the assessment UI remain pending. The regular app keeps AI disabled.
 
+**Phase 4 account preparation (2026-12-28).** The [account verification](AI_INTEGRATION.md#authentication-in-rootless-podman) passed TLS negotiation with both permitted hosts, proxy denial checks, synthetic credential persistence across container replacement and eight sandbox access checks. The device flow was tested against a rejecting local fixture. Personal sign-in, plan eligibility, live accuracy and latency are pending. Assessment persistence and UI depend on the live acceptance gate.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |

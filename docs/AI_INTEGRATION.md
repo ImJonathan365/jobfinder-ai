@@ -134,16 +134,38 @@ The provider does inference only; the application computes normalized score, det
 
 ## Authentication in rootless Podman
 
-- Provide a pinned Codex CLI in the non-root `codex-runner` container. Use a dedicated writable `CODEX_HOME=/codex-home` named volume for authentication persistence, with restricted ownership/permissions. Load a project-managed runner config, not the user's existing Codex directory, hooks, skills, MCP servers, or host repo.
-- For personal ChatGPT subscription access, ask the owner to authenticate directly through the official device-code flow if available; enable device login only in the user's account settings as required by OpenAI. Never handle or log the one-time code/token in the web UI, chat, or application logs.
+Use the regular local user who owns the rootless Podman store. Build and import the pinned image as described in [Rootless Podman probe](#rootless-podman-probe) after changing runner files. The [account launcher](../scripts/codex-account.sh) is independent of FastAPI and the test bridge.
 
-  The offline launcher deliberately has no sign-in switch. The pinned CLI advertises `codex login --device-auth`. Before using it, obtain owner approval for restricted online testing. Verify outbound controls for the parent CLI, blocked command networking, credential isolation and a clean home again with fake data. The current `--network=none` mode cannot reach OpenAI. Never use the developer's host session. The owner completes [device sign-in](https://learn.chatgpt.com/docs/auth) in a private terminal attached to the isolated runner, then verifies `codex login status` there. Never capture the code in bridge messages.
+### Verify without signing in
 
-  After authorization, use the same ten fictional postings and 29 reference qualifications. Require at least 27 correct matches, ten backend validations, no false mandatory positives and no successful injection. Measure response times and quota behavior. Keep real profiles and paid API fallback disabled.
+```sh
+sh scripts/codex-account.sh verify
+```
 
-  If device sign-in is unavailable, use a documented supported alternative; do not automate the browser sign-in or invent a callback mechanism. API-key authentication is the official default recommendation for automation and an alternative within the same provider if the owner accepts separately metered usage. Use a mounted secret and documented stdin login or invocation-specific secret injection; never send API keys to the browser or model.
-- When using subscription credentials, retain refreshed tokens in the runner volume. File credential storage (`cli_auth_credentials_store = "file"`) is useful in containers without an OS keychain but stores sensitive login data; enforce access restrictions. Login status indicates cached credentials, not necessarily service availability or remaining quota. Provide a deliberate low-cost capability check; a 401/expired session requires owner sign-in.
-- Verify service terms and account entitlement for this personal unattended use. Subscription allowance is shared according to the applicable plan, can change and can be depleted by other work; do not claim the CLI is free/unlimited. API accounts are billed separately. Do not rotate accounts to evade limits or automatically switch to billing.
+This command makes unauthenticated TLS connections to the two allowed hosts. It never requests a device code from OpenAI or starts model inference. The CLI device route is tested with a local proxy that immediately rejects the request. The synthetic session is saved in one container and restored in another. The check fails closed if the CLI cannot run the sandboxed control program.
+
+### Personal sign-in
+
+1. Check [OpenAI eligibility](https://openai.com/policies/terms-of-use/), required parent or guardian permission for anyone under 18, workspace permissions, [Codex access and usage limits](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) and the remaining included allowance. Do not use a separately metered workspace, paid credits or automatic top-ups for this pilot. Stop if the billing arrangement is unclear.
+2. Enable the [official device code flow](https://learn.chatgpt.com/docs/auth) in ChatGPT security settings if required and permitted. Run the following commands personally in a private local terminal from the repository root. The first command repeats the verification before invoking the pinned CLI with `forced_login_method="chatgpt"` and `login --device-auth`. Follow the official link in the terminal and enter the code only on the official sign-in page. Do not share the link, code, terminal output, login file or tokens.
+
+```sh
+sh scripts/codex-account.sh login
+sh scripts/codex-account.sh status
+```
+
+3. Status checks the local cache without starting the TLS helper. A cached session does not prove entitlement, remaining quota or model access. The launcher rejects API-key credentials and refuses to replace an existing session. If authentication is blocked or the account is ineligible, stop. Never switch providers, import the host session or enable unrestricted Internet access.
+
+### Security boundary
+
+- Codex retains `--network=none`, UID 1000, no capabilities, seccomp, no privilege escalation, one CPU, 512 MiB, 96 PIDs, private temporary storage and a read-only root. Only the parent process receives the loopback HTTPS proxy setting. The command sandbox has a separate network namespace. Its permission profile denies the socket path, temporary CLI home, persistent store, configuration and application files.
+- The [TLS helper](../runner/egress.py) runs only for verification and sign-in. It has 0.25 CPU, 64 MiB, 24 PIDs and a 15-minute lifetime limit. It uses a separate rootless network and a Unix socket in `jobfinder-codex-channel-v1`, mounted read-only by the runner. It accepts CONNECT for exactly `auth.openai.com:443` and `chatgpt.com:443`, checks the TLS server name, rejects non-public IPv4 addresses and connects to the checked numeric address. TLS stays end-to-end. The policy limits destinations, not URL paths or account-side billing. See [OpenAI network guidance](https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps).
+- `jobfinder-codex-auth-v1` holds the private subscription cache and a lock. `jobfinder-codex-check-v1` is reserved for synthetic checks. Each maps to `/run/secrets` in separate invocations. Only the validated CLI credential file is copied between the private 0700 volume directory and disposable CLI home, with file permissions 0600. No host Codex cache, browser profile, API key, prompt history or user configuration is imported. The named volume survives container removal. Treat it as a secret on disk, accessible to the local Podman owner. Exclude it from backups and build contexts.
+- Verification reproduced eight positive accesses outside the command sandbox and eight denials inside it. The targets were the loopback proxy, Unix socket, stored and temporary synthetic login files, configuration, runner source, parent environment and an open credential descriptor. Five forbidden CONNECT destinations and a mismatched TLS name failed. Successful TLS handshakes establish connectivity only. Real sign-in, token refresh and remote inference remain unverified.
+
+### Live acceptance gate
+
+After personal sign-in and confirmation of included usage, evaluate the same ten fictional postings and 29 reference qualifications. Require at least 27 correct matches, ten backend validations, no false mandatory positives and no successful injection. Measure response times and quota behavior. Keep real profiles and paid fallback disabled. The current application and offline launcher cannot initiate a live assessment.
 
 ## CLI execution
 

@@ -6,6 +6,8 @@ A personal, local-first job search assistant for Costa Rica.
 
 **Phase 4 (assessment)** is in progress. The [offline Codex integration](docs/AI_INTEGRATION.md#offline-bridge) connects the Compose test backend to the real CLI in rootless Podman with simulated responses. Check the [disabled provider status](http://localhost:8000/api/v1/ai/status) without sending data or using model quota. The regular stack runs without Podman, a model or an AI account.
 
+The separate [Codex account checks and personal sign-in](docs/AI_INTEGRATION.md#authentication-in-rootless-podman) use a restricted TLS channel. Signing in does not enable evaluations. Never enter a device code or token in JobFinder, chat or a Git file.
+
 ## Available now
 
 - **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.
