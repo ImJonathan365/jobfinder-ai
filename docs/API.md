@@ -11,7 +11,7 @@ Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deploym
 
 ## Phase 4 usage
 
-`GET /ai/status` returns `{"provider":"codex","enabled":false,"auth":"unchecked","reason":"sandbox_unavailable"}`. This reports the local release decision. It never starts the CLI, probes credentials or contacts an external service. There is no runtime switch to bypass the isolation check. AI connectivity checks and evaluation routes remain unavailable.
+`GET /ai/status` returns `{"provider":"codex","enabled":false,"auth":"unchecked","reason":"offline_only"}`. This reports the local release decision. It never starts the CLI, probes credentials or contacts an external service. The normal app exposes no evaluation route. Only the isolated test server accepts a fixed synthetic case index for [bridge tests](AI_INTEGRATION.md#offline-bridge).
 
 ## Phase 3 usage
 

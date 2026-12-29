@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "requirements", "uncertainties"],
+  "properties": {
+    "summary": {"type": "string"},
+    "uncertainties": {"type": "array", "items": {"type": "string"}},
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["excerpt", "category", "status", "fact_ids", "rationale"],
+        "properties": {
+          "excerpt": {"type": "string"},
+          "category": {"type": "string", "enum": ["mandatory", "desirable", "unclear"]},
+          "status": {"type": "string", "enum": ["met", "missing", "unknown"]},
+          "fact_ids": {"type": "array", "items": {"type": "string"}},
+          "rationale": {"type": "string"}
+        }
+      }
+    }
+  }
+}

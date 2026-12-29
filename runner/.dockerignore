@@ -5,3 +5,7 @@
 !process.py
 !test_process.py
 !config.toml
+!assessment.py
+!assessment.json
+!offline.py
+!test_inference.py

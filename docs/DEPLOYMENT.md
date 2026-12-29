@@ -10,11 +10,11 @@ Phase 3 runs only `app` and `db`. The multi-stage Dockerfile builds the SPA usin
 | --- | --- | --- | --- |
 | `app` | FastAPI, React static build, APScheduler, Tectonic | `127.0.0.1:8000:8000` only | `artifacts:/data/artifacts`; DB credential secret |
 | `db` | PostgreSQL 17 | None | `pgdata:/var/lib/postgresql/data`; DB credential secret |
-| `codex-runner` | Minimal internal operation runner + pinned official Codex CLI | None | `codex-home:/codex-home`; runner authentication secret |
+| Codex runner (rootless Podman only) | Pinned official Codex CLI, offline integration | None | Disposable private tmpfs for synthetic credentials |
 
 Build the frontend in a Node build stage; copy only compiled assets into a slim Python/Debian runtime alongside pinned Python dependencies and Tectonic. Use a separate lean runner image. Pre-cache the chosen Tectonic support bundle and verify offline rendering. Use official PostgreSQL image and pinned major/patch tags (review changes before upgrading); a new major may change storage paths and needs a migration/restore plan.
 
-Use separate private bridge networks for app/db and app/runner. DB is not connected to the runner network; the backend and runner have necessary outbound access for verified sources/OpenAI. Use internal-only DB network and no host port for internal services. Keep runner RPC authenticated and fixed-purpose; no user-controlled arbitrary requests. Dedicated Docker networks are basic isolation, not a complete outbound allowlist.
+Use the internal Docker network for app/db. The [offline Codex bridge](AI_INTEGRATION.md#offline-bridge) uses two anonymous pipes. The runner has no external network, published port, engine socket, shared host directory or database access. Only the isolated test stack can submit synthetic evaluations. The owner must approve online testing separately.
 
 The application container can serve SPA and API on the same port; route API and artifacts before SPA fallback. Inside the container Uvicorn listens on 0.0.0.0; publish only on host IPv4 loopback. No host networking, implicit all-interface ports or public reverse proxy.
 
@@ -24,7 +24,7 @@ Run `sh setup.sh` from the repository root before the first start. The script co
 
 Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header, if present, must match the HTTP origin of that Host. Mutations require the matching Origin, `Content-Type: application/json`, `X-JobFinder-Request: 1` and a declared body size up to 2 MB. The browser supplies the Origin and Content-Length headers automatically.
 
-- `.env.example` documents non-secret settings and names/paths of secrets. Local `.env` and secret files are ignored by Git. Use Compose file-backed secrets (mount read-only) for database and internal runner credentials; keep them mode-restricted on the host. Use dedicated named volumes. A future deployment-level `AUTO_SUBMIT_ALLOWED` flag defaults to false and must also be true for DB opt-in policies to take effect; never mount `~/.codex` or host project files in the production runner.
+- `.env.example` documents non-secret settings and secret paths. Keep the database password in a read-only Compose secret. Codex credentials must stay inside Podman. Never mount `~/.codex` or host project files in the runner. A future deployment-level `AUTO_SUBMIT_ALLOWED` flag defaults to false and must also be true for DB opt-in policies to take effect.
 - Run app and runner as non-root users, with minimal capabilities, no privilege escalation, an init process, bounded CPU/memory/PIDs, read-only root filesystem where supported, temporary writable directories, and named writable storage. Preserve PostgreSQL image's expected startup behavior; restrict DB access and do not publish its port.
 - Use validated origin/Host headers for local browser API (allow exact loopback origin, no wildcard CORS), no cross-origin mutation, require JSON + a custom same-origin mutation header; permit correct local development origin only in an explicit override. Block DNS rebinding attempts and avoid exposing state-changing GET routes. Do not trust any arbitrary URL from jobs: HTTPS, authorized source hosts, revalidate redirects and resolved addresses; reject loopback, link-local, private/reserved addresses and cloud metadata; bounded response size/time. Manual URL imports save links and pasted text without fetching unverified hosts.
 - Escape generated LaTeX values and restrict Jinja interpolation to validated data and non-executable filters (sandbox environment, strict undefined). Never render user/external data as Jinja code. Only an owner-reviewed template is trusted; edited TeX is powerful and Tectonic's `--untrusted` is not a universal filesystem sandbox. Use `tectonic --untrusted --only-cached` with a trusted pre-fetched bundle, no shell escape, bounded runtime, sanitized paths and private temp directory. Test that malicious job strings cannot introduce TeX commands. If arbitrary untrusted templates are ever supported, use a separately isolated offline renderer with no secrets or DB access; not an MVP feature.
@@ -35,7 +35,7 @@ Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header
 
 - `db`: `pg_isready` configured for the intended DB/user; Compose waits for healthy DB using `depends_on: condition: service_healthy`.
 - `app`: startup runs `alembic upgrade head` once before launching one Uvicorn worker. Fail startup if migration fails; do not call `create_all` on every start. Readiness verifies DB connectivity and expected schema; liveness verifies process. Use readiness healthcheck, e.g. Python standard-library HTTP request to `/health/ready` so curl need not be installed.
-- `codex-runner`: local health endpoint checks runner process/CLI availability without spending model usage; status endpoint reports authentication separately. App starts and functions without a logged-in AI provider. Do not make external AI uptime a Compose health prerequisite.
+- The Podman runner checks isolation before its startup handshake. App readiness is independent of the launcher and authentication. No CLI is invoked by a health check.
 - On startup after shutdown or crash, mark incomplete background records interrupted and re-create only the next scheduled occurrence; uncertain sending attempts are reconciled manually. Set graceful stop timeout sufficient for child-process termination. No multi-worker scaling with this scheduler design.
 
 ## Local commands
@@ -73,7 +73,7 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
 
 If readiness fails, inspect `docker compose ps` and the app logs. Check secret ownership, database settings and the packaged migration version before restarting. Never reset a volume to fix a failed migration.
 
-**Destructive reset, only after a verified backup and explicit decision:** `docker compose down --volumes --remove-orphans --rmi local` removes project-owned named/anonymous volumes, including profiles, job/application history, generated CVs and Codex login cache. It does not remove external volumes, local secret files, or host backups. Logout/revoke credentials as appropriate before deletion; disk deletion alone may not revoke remote tokens. Do not run this for routine rebuilds.
+**Destructive reset requires a verified backup and explicit decision.** `docker compose down --volumes --remove-orphans --rmi local` removes project-owned named and anonymous volumes, including profiles, job history and generated CVs. External volumes, Podman storage, local secret files and host backups remain separate. Do not run this for routine rebuilds.
 
 ## Isolated integration tests
 
@@ -113,7 +113,7 @@ docker compose up -d db
 # Wait for db health before restoring.
 docker compose exec -T db sh -c 'pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backups/jobfinder.dump
 docker compose run --rm -T --no-deps --entrypoint tar app -C /data/artifacts -xzf - < backups/artifacts.tar.gz
-docker compose up -d app codex-runner
+docker compose up -d app
 ```
 
 Restore only trusted backups with expected relative paths; ensure correct artifact volume ownership. Validate DB schema, profile and history, artifact counts and PDF previews. Reauthenticate Codex. Before starting the restored app, ensure the deployment-level `AUTO_SUBMIT_ALLOWED=false` override is in effect (the default). Reset/revoke imported automatic policies and explicitly re-confirm them before re-enabling sending. In-place destructive restoration is not the default workflow.

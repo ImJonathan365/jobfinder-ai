@@ -2,9 +2,16 @@
 
 import os
 import time
+from threading import Event
+from uuid import UUID
 
+from fastapi import HTTPException
+
+from app.ai.assessment import Evidence, EvaluationInput, assess
+from app.ai.codex import CodexProvider, ProviderError
 from app.main import app
 from app.sources import greenhouse
+from tests.ollama_cases import CASES, FACTS
 
 if os.environ.get("POSTGRES_DB") != "jobfinder_tests" or os.environ.get("JOBFINDER_TEST_FIXTURES") != "1":
     raise RuntimeError("Fixture server requires the isolated test database.")
@@ -35,3 +42,19 @@ def fixture(token: str, *, content: bool = True) -> list[dict]:
 
 
 greenhouse.fetch = fixture
+
+
+@app.post("/api/v1/fixtures/codex/{index}")
+def evaluate_fixture(index: int):
+    """Only a built-in synthetic case can cross the bridge in the test API."""
+    if not 0 <= index < len(CASES):
+        raise HTTPException(404)
+    facts = [Evidence(id=str(UUID(int=i)), section="skills", text=text)
+             for i, text in enumerate(FACTS.values(), 1)]
+    data = EvaluationInput(description=CASES[index][1], facts=facts)
+    try:
+        result = CodexProvider().evaluate_job(data, Event())
+    except ProviderError:
+        raise HTTPException(503) from None
+    score, report = assess(data, result)
+    return {"score": score, "report": report}

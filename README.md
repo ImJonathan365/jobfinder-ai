@@ -4,7 +4,7 @@ A personal, local-first job search assistant for Costa Rica.
 
 **Phase 3 (Authorized discovery)** runs locally with React, FastAPI, PostgreSQL, Alembic and APScheduler.
 
-**Phase 4 (assessment)** awaits a runtime decision. Codex failed the [Docker command isolation check](docs/AI_INTEGRATION.md#offline-isolation-check) and passed the [offline rootless Podman probe](docs/AI_INTEGRATION.md#rootless-podman-probe). Podman integration is pending approval. The [Qwen3 pilots](docs/OLLAMA_PILOT.md#final-4b-results) failed the accuracy checks and the 4B trial stopped early to protect host memory. Check the [disabled provider status](http://localhost:8000/api/v1/ai/status) without sending data or using model quota. The regular stack runs without a model or an AI account.
+**Phase 4 (assessment)** is in progress. The [offline Codex integration](docs/AI_INTEGRATION.md#offline-bridge) connects the Compose test backend to the real CLI in rootless Podman with simulated responses. Check the [disabled provider status](http://localhost:8000/api/v1/ai/status) without sending data or using model quota. The regular stack runs without Podman, a model or an AI account.
 
 ## Available now
 
@@ -40,7 +40,7 @@ The initial product is for one person on one computer. It is not a SaaS platform
 | Scheduling | APScheduler 3.x, in-process |
 | AI | Codex CLI via CodexProvider; other providers deferred |
 | CV | Jinja2, LaTeX, Tectonic, browser PDF viewer |
-| Runtime | Docker Compose; modular monolith with an isolated Codex runner |
+| Runtime | Docker Compose for the application and database, rootless Podman for the isolated Codex runner |
 
 All dependencies run in containers. Use Docker Engine 28+ with the Compose plugin on Linux. The application publishes one loopback port. There are no user accounts.
 

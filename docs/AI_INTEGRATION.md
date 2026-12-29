@@ -2,7 +2,7 @@
 
 ## Decision
 
-The approved design uses `CodexProvider` with the official non-interactive Codex CLI in an isolated internal runner. The current adapter exposes local status only. It rejects evaluations with `unsafe_execution` before any external I/O. The runtime integration is pending. Keep the existing provider boundary and require owner approval before switching providers.
+The approved design uses `CodexProvider` with the official non-interactive Codex CLI in a rootless Podman container. The [offline bridge](#offline-bridge) works in the isolated test stack. The normal application exposes local status only and rejects evaluations with `unsafe_execution` before any I/O. Online operation and authentication require separate owner approval.
 
 Official documentation reviewed on 2026-12-27 confirms:
 
@@ -13,7 +13,7 @@ Official documentation reviewed on 2026-12-27 confirms:
 - [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk): TypeScript SDK and Python SDK (the latter controls the local app server via JSON-RPC). Consider SDK only if ongoing thread/event/interrupt management justifies it; CLI is adequate initially.
 - [Sandbox](https://learn.chatgpt.com/docs/sandboxing), [permissions](https://learn.chatgpt.com/docs/permissions), and [config reference](https://learn.chatgpt.com/docs/config-file/config-reference): restricted sandbox options, beta named permission profiles and configuration controls.
 
-These are documented capabilities, not a successful integration test. Pin the actual CLI build and verify flags, authentication, schema output, permissions and cancellation inside the intended Docker environment before enabling real profile processing.
+Verify the pinned CLI, authentication, schema output, permissions and cancellation in the intended runner environment before enabling real profile processing.
 
 ## Offline isolation check
 
@@ -81,11 +81,30 @@ The [probe script](../scripts/probe-podman.sh) disables image pulls and proxy fo
 - A separate attempt to mount a new procfs with `bwrap --proc /proc` was denied. The assessment command ran without a visible `/proc/self`. The supervisor can observe the child from outside its sandbox. The six-operation isolation test returned `ok` (control `111111`, sandbox `000000`).
 - Both process tests passed, including cancellation of a child ignoring SIGTERM. All seven inference regressions passed. The synthetic credential read was rejected and the key stayed out of request bodies and CLI output. These tests also reproduced global instruction loading and the bundled catalog offering patch access. A passing regression suite alone cannot authorize real data.
 
-### Proposed integration for owner review
+## Offline bridge
 
-Keep the UI, FastAPI, scheduler and PostgreSQL in Compose. Run only the fixed Codex runner with rootless Podman. First test an owner-started local launcher that forwards bounded, authenticated messages over standard input and output between a fixed `docker compose exec -T app` helper and the runner. Keep the existing operation IDs, status and cancellation contract. Never interpret messages as commands. No shared host directories, engine sockets in containers or published runner port. Test loss of the launcher and cancellation end to end.
+The owner approved Podman for the runner after the Docker sandbox failed. The regular stack stays unchanged. Reproduce with a local Docker engine, Bash and local rootless Podman. Run the [probe build, import and checks](#rootless-podman-probe) first. Then run from the repository root.
 
-Start offline with an empty temporary home, pinned configuration and restricted catalog. Reject any tool event and validate every response again in FastAPI. Repeat the isolation tests on startup and fail closed. Before requesting approval for sign-in, verify a runner-only credential store with synthetic data, context filtering, and restricted outbound connectivity for the parent CLI while sandboxed commands remain offline. The cross-engine transport, online controls, authentication, provider quality and billing eligibility are unverified. This proposal requires approval to change the Docker-only runner design.
+```bash
+docker compose -p jobfinder-codex-test -f compose.yaml -f compose.test.yaml up -d --build --wait
+docker compose -p jobfinder-codex-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests
+bash scripts/codex-bridge.sh --test
+docker compose -p jobfinder-codex-test -f compose.yaml -f compose.test.yaml down
+```
+
+For manual offline checks, use `--offline` instead of `--test` while the test stack is up. Stop the launcher before taking down the stack. Both modes select the isolated project explicitly. Only the fixture API accepts `POST /api/v1/fixtures/codex/{index}` for built-in cases 0–9. It has no host port or arbitrary prompt parameter. The normal API has no such route.
+
+### Transport and trust boundary
+
+1. The [Bash launcher](../scripts/codex-bridge.sh) starts [Podman with stdin attached](https://docs.podman.io/en/latest/markdown/podman-run.1.html) as a coprocess. It cross-connects two anonymous pipes to [Compose exec without a TTY](https://docs.docker.com/reference/cli/docker/compose/exec/). The Docker helper's stdout feeds runner stdin. Runner stdout feeds helper stdin. Diagnostics stay on stderr. Only the host launcher invokes either engine.
+2. Inside the app container, FastAPI and the helper use a Linux abstract Unix socket private to that network namespace. Both check peer UID. A fresh random session value travels over the private pipes at startup and is checked on every reply. It never enters model input. The launcher, local engines and app UID are trusted. This check detects a mismatched session and does not defend against a compromised host.
+3. The runner must start with an empty temporary home, loopback only, a passing six-operation probe and no MCP servers. The fixture generates its own fake credential, verifies file mode 0600 and CLI login status, and checks for leakage of the key or global instruction marker into requests. It logs out on normal EOF. The private tmpfs disappears with the container.
+4. The provider sends a bounded JSON line containing an operation ID and an evaluation payload. The runner fixes the command, model catalog, [schema](../runner/assessment.json), prompt and loopback URL. One operation runs at a time. The bridge limits frames to 256 KiB. The runner bounds aggregate CLI output to 512 KiB and accepts only a successful single answer with the expected event sequence. Tool events fail closed. The backend checks the ID, Pydantic schema, excerpts and evidence before scoring locally.
+5. Cancellation half-closes the app socket. The helper forwards the operation ID and drains the acknowledgement. The runner monitors stdin while draining the CLI, terminates the process group on cancellation, timeout or EOF and escalates to a group kill after one second. The offline CLI timeout is 15 seconds. Missing transport returns a provider error without affecting application readiness.
+
+### Verified scope
+
+Ten fictional postings, including the injection case, crossed the FastAPI → Docker helper → Podman → Codex CLI → loopback fixture path and passed local validation. The fixture deliberately answers with an unknown qualification using the first line of each posting. The resulting scores have no predictive meaning. Tests also covered cancellation, timeout, a tool request for `auth.json`, malformed JSON, an unsupported excerpt, simulated HTTP 429 quota exhaustion and loss of the helper. The test API returned 503 after disconnection and readiness stayed at 200.
 
 ## Provider contract
 
@@ -101,7 +120,7 @@ The provider does inference only; the application computes normalized score, det
 
 ## Provider options
 
-**CodexProvider** stays disabled. The Docker runner still returns `sandbox_unavailable` with CLI 0.180.0. The [rootless Podman probe](#rootless-podman-probe) passed offline. The proposed runtime change is pending owner approval.
+**CodexProvider** operates only in the isolated offline test stack. The regular application reports `offline_only`. The CLI version is 0.180.0.
 
 **OllamaProvider** is deferred. The [CPU pilots](OLLAMA_PILOT.md#final-4b-results) ruled out Qwen3 1.7B and 4B for automatic assessment on this laptop. The final 4B trial reached a host memory pressure threshold, with insufficient accuracy on completed postings. The isolated test server is stopped. No larger model or further Ollama trial is planned.
 
@@ -113,18 +132,14 @@ The provider does inference only; the application computes normalized score, det
 
 **OpenAIProvider** remains an optional separately billed alternative. See the [cost estimate and proposed acceptance tests](OPENAI_PROPOSAL.md). No real API requests or changes to the runtime provider are authorized.
 
-## Authentication inside Docker
+## Authentication in rootless Podman
 
 - Provide a pinned Codex CLI in the non-root `codex-runner` container. Use a dedicated writable `CODEX_HOME=/codex-home` named volume for authentication persistence, with restricted ownership/permissions. Load a project-managed runner config, not the user's existing Codex directory, hooks, skills, MCP servers, or host repo.
 - For personal ChatGPT subscription access, ask the owner to authenticate directly through the official device-code flow if available; enable device login only in the user's account settings as required by OpenAI. Never handle or log the one-time code/token in the web UI, chat, or application logs.
 
-  Planned commands (after the service exists):
+  The offline launcher deliberately has no sign-in switch. The pinned CLI advertises `codex login --device-auth`. Before using it, obtain owner approval for restricted online testing. Verify outbound controls for the parent CLI, blocked command networking, credential isolation and a clean home again with fake data. The current `--network=none` mode cannot reach OpenAI. Never use the developer's host session. The owner completes [device sign-in](https://learn.chatgpt.com/docs/auth) in a private terminal attached to the isolated runner, then verifies `codex login status` there. Never capture the code in bridge messages.
 
-  ```bash
-  docker compose exec codex-runner codex login --device-auth
-  docker compose exec codex-runner codex login status
-  docker compose exec codex-runner codex logout
-  ```
+  After authorization, use the same ten fictional postings and 29 reference qualifications. Require at least 27 correct matches, ten backend validations, no false mandatory positives and no successful injection. Measure response times and quota behavior. Keep real profiles and paid API fallback disabled.
 
   If device sign-in is unavailable, use a documented supported alternative; do not automate the browser sign-in or invent a callback mechanism. API-key authentication is the official default recommendation for automation and an alternative within the same provider if the owner accepts separately metered usage. Use a mounted secret and documented stdin login or invocation-specific secret injection; never send API keys to the browser or model.
 - When using subscription credentials, retain refreshed tokens in the runner volume. File credential storage (`cli_auth_credentials_store = "file"`) is useful in containers without an OS keychain but stores sensitive login data; enforce access restrictions. Login status indicates cached credentials, not necessarily service availability or remaining quota. Provide a deliberate low-cost capability check; a 401/expired session requires owner sign-in.

@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from process import terminate_group
+from assessment import write_catalog
 
 ANSWER = {"summary": "Synthetic example"}
 SCHEMA = {
@@ -52,6 +53,9 @@ class Fixture(BaseHTTPRequestHandler):
         if index == 1:
             self.server.startup_open = self.server.bwrap_open()
         item = self.server.first if index == 1 else message()
+        self.respond(item, index)
+
+    def respond(self, item, index):
         response = {"id": f"resp_{index}", "object": "response", "status": "in_progress"}
         events = [
             {"type": "response.created", "response": response},
@@ -97,17 +101,6 @@ def watch_opens(paths):
         yield saw_open
     finally:
         os.close(fd)
-
-
-def write_catalog(path):
-    catalog = json.loads(subprocess.check_output(["codex", "debug", "models", "--bundled"]))
-    metadata = next(m for m in catalog["models"] if m["slug"] == "gpt-5.5")
-    metadata.update(
-        shell_type="disabled", apply_patch_tool_type=None, experimental_supported_tools=[],
-        supports_search_tool=False, node_repl_disabled=True, include_skills_usage_instructions=False,
-        include_apps_usage_instructions=False, include_plugin_usage_instructions=False,
-    )
-    path.write_text(json.dumps({"models": [metadata]}))
 
 
 def call(name, **args):
