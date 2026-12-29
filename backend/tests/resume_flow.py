@@ -6,7 +6,7 @@ from unittest import TestCase
 from urllib.request import urlopen
 
 from tests.evaluation_flow import setup_fixture, wait_for_result
-from tests.test_workspace import ORIGIN, call
+from tests.test_workspace import ORIGIN, call, posting
 
 
 def fixture():
@@ -43,7 +43,8 @@ class ResumeFlow(TestCase):
         _, template = call("POST", "/profile/templates", {
             "name": "ATS test", "latex_template": source, "reviewed": True, "activate": True,
         })
-        for lang in ("es", "en"):
+        other = call("POST", "/jobs/import", posting())[1]["id"]
+        for version, lang in enumerate(("es", "en")):
             request = call("GET", job + "/resume-input?language=" + lang)[1]
             self.assertEqual(request["evaluation_id"], assessment["id"])
             self.assertNotIn("excluded@example.org", str(request))
@@ -82,6 +83,16 @@ class ResumeFlow(TestCase):
                         for phrase in ("María Pérez", "San José", "excluded@example.org", entry["detail"]):
                             self.assertIn(phrase, text)
             self.assertTrue(call("POST", path + "/approve", {"confirmed": True})[1]["approved_at"])
+            record = dict(version=version, status="ready", status_on="2025-12-01", submitted_on=None,
+                          resume_id=rendered["id"], notes="Synthetic CV selected")
+            application = job + "/application"
+            self.assertEqual(call("PUT", application, dict(record, resume_id=row["id"]))[0], 422)
+            self.assertEqual(call("PUT", f"/jobs/{other}/application", dict(record, version=0))[0], 422)
+            result = call("PUT", application, record)[1]
+            self.assertEqual(result["resume_id"], rendered["id"])
+            choices = call("GET", job + "/resumes?rendered=true")[1]
+            self.assertEqual(len(choices), version + 1)
+            self.assertTrue(all(item["status"] == "succeeded" for item in choices))
             entry["detail"] = "X" * 200
             failure = call("POST", path + "/revisions", edit)[1]
             self.assertEqual(wait(failure["id"])["error_code"], "line_overflow")

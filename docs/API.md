@@ -9,6 +9,19 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 
 Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
 
+## Phase 6 usage
+
+- `GET /applications?q=...&status=...` filters by title or employer and exact status. Returns a page ordered by last edit, excluding notes. Job responses expose `application_status` independently of `tracking_status`.
+- `GET /jobs/{id}/application` returns the manual record or JSON null for a known job. `GET /jobs/{id}/resumes?rendered=true` lists successful versions for linking.
+- `PUT /jobs/{id}/application` accepts all six fields below. Use version zero for creation (201), then the current version for edits (200). An identical retry returns the current record without another event. Conflicting edits return 409. Reload before retrying.
+- `GET /applications/{id}/events` returns a newest-first array of saved versions, including notes, CV ID, actor, action and timestamp. Both application lists and events accept `limit` (default 20, maximum 100) and `offset` (default 0).
+
+```json
+{"version":0,"status":"submitted","status_on":"2026-12-22","submitted_on":"2026-12-22","notes":"Example only","resume_id":null}
+```
+
+Use [manual states](DATABASE.md#states) and ISO calendar dates in Costa Rica. No future dates. The status date must be on or after submission. Submission date is required for `submitted`, null for `ready` and `pending_review`, otherwise optional. Notes allow up to 4,000 characters. Supply null or the UUID of a rendered CV for this job. The API rejects automatic mode. There is no submission endpoint.
+
 ## Phase 5 usage
 
 The [CV routes](#cvs) are implemented. Start with `GET /jobs/{id}/resume-input?language=en`. Use `es` for Spanish. Omit `template_id` to use the active template or built-in fallback, use 0 for the ATS default, or supply a reviewed version ID. The response contains the minimized `data`, selected template, optional assessment and cache IDs and `input_hash`.
@@ -140,7 +153,7 @@ PDF responses use `application/pdf` and safe `Content-Disposition`; TeX download
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/applications` | List application status/history summary |
-| GET | `/jobs/{id}/application` | Existing application and review reasons, if any |
+| GET | `/jobs/{id}/application` | Manual record or null |
 | PUT | `/jobs/{id}/application` | Create/update manual tracking or pending review, notes, selected resume; never remotely submits |
 | GET | `/applications/{id}/events` | Append-only action and outcome history |
 | POST | `/applications/{id}/review` | Future: confirm specific questions/declarations or update review issues |

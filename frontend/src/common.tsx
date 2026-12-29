@@ -1,6 +1,16 @@
 import { useEffect } from 'react'
 import { type Page, label } from './api'
 
+export function PostingLink({ url, button = false }: { url: string, button?: boolean }) {
+  return <a className={button ? 'secondary' : 'link inline-flex items-center gap-1'} href={url}
+    target="_blank" rel="noopener noreferrer">Original posting
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 3H2v11h11v-4M8 8l6-6M9 2h5v5" />
+    </svg>
+  </a>
+}
+
 export function Options({ values }: { values: readonly string[] }) {
   return values.map(value => <option key={value} value={value}>{label(value)}</option>)
 }

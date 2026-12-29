@@ -35,10 +35,10 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `search` | Manual/scheduled runs, cancellation, progress and bounded execution |
 | `ai` | Provider contract, validated assessments and CV content drafts |
 | `resumes` | Versioned CV content, template rendering, PDF generation, preview and download |
-| `applications` | Company policy, review, authorized submission, status and append-only history |
+| `applications` | Manual tracking, dates, CV selection and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Target directory layout. Phase 5 includes the SPA, core, profile, jobs, sources, search, assessment and CV modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
+Target directory layout. Phase 6 includes the SPA, core, profile, jobs, sources, search, assessment, CV and application modules, migrations and tests. Manual import and the Greenhouse pilot are available. Other modules are deferred.
 
 ```text
 frontend/src/{api,components,features,pages}/
@@ -137,6 +137,8 @@ flowchart TD
 ```
 
 The [CV workflow](CV_WORKFLOW.md) uses the same bounded background worker as assessments. A fresh generation reuses current requirement excerpts when available and returns a draft for review. The single-column ATS template is bundled with the renderer. AI outputs structured content referring to profile facts, not TeX, executable commands, or application actions. User may edit the structured draft and owner-controlled template; render each revision with a fixed Jinja environment, LaTeX escaping, and Tectonic restrictions. Only owner-authored/reviewed templates are trusted; never compile TeX from job descriptions or AI. Preview and download original PDF bytes. Re-render after edits; retain the last successful revision on failure.
+
+Manual tracking stays local. Opening the original link is a browser action. Saving records a user-reported state and a snapshot in PostgreSQL. It can reference any rendered CV for that job, including an older revision used at the time. Approval and submission are separate decisions. The job board label remains independent. Application notes never enter AI input.
 
 Automatic submission is a later extension and opt-in. After a manual or scheduled discovery/assessment run, the backend can identify opted-in employers and prepare a candidate CV for jobs meeting the configured threshold. Only the separate deterministic application service may submit after rechecking every gate, including approved CV content and declarations; otherwise it creates a pending-review record. This is not a Codex tool call, and cancelling a run prevents any further automatic submissions originating from it. See [Requirements](REQUIREMENTS.md) for the mandatory gate and [Roadmap](ROADMAP.md) for the release boundary.
 

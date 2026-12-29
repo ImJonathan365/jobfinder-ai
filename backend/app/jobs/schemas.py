@@ -49,6 +49,7 @@ class TrackingUpdate(Input):
 
 class JobSummary(BaseModel):
     id: int
+    application_status: str | None
     score: int | None
     title: str
     employer: str

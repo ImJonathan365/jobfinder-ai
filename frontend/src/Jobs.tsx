@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, label, localDate, message, modes, request, type Page } from './api'
-import { canLeave, Options, Pagination } from './common'
+import { canLeave, Options, Pagination, PostingLink } from './common'
 import { Landscape } from './Landscape'
 import { Resumes } from './Resumes'
+import { ApplicationEditor } from './Applications'
 import { Assessment } from './Assessment'
 
 const statuses = ['new', 'saved', 'in_review', 'applied', 'interview', 'offer', 'rejected', 'not_interested', 'archived']
@@ -10,6 +11,7 @@ type Job = {
   id: number, title: string, employer: string, location: string, work_mode: string,
   tracking_status: string, availability: string, source: string, source_url: string,
   first_seen_at: string, last_seen_at: string, score: number | null,
+  application_status: string | null,
 }
 type Detail = Job & {
   description_text: string, content_revision: number,
@@ -17,12 +19,6 @@ type Detail = Job & {
 }
 type Dirty = { setDirty: (value: boolean) => void }
 const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', source: '', min_score: '', sort: 'newest' }
-
-function Original({ job }: { job: Pick<Job, 'source_url'> }) {
-  return <a className="link" href={job.source_url} target="_blank" rel="noopener noreferrer">
-    Original posting <span aria-hidden="true">↗</span>
-  </a>
-}
 
 function ImportForm({ onSave, cancel, setDirty }: Dirty & {
   onSave: (job: Detail, created: boolean) => void, cancel: () => void,
@@ -72,6 +68,7 @@ function ImportForm({ onSave, cancel, setDirty }: Dirty & {
 
 function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => void } & Dirty) {
   const [cv, setCV] = useState(false)
+  const [application, setApplication] = useState(false)
   const [job, setJob] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -84,6 +81,8 @@ function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => 
   }
 
   if (cv) return <Resumes job={job} back={() => setCV(false)} setDirty={setDirty} />
+  if (application) return <ApplicationEditor job={job} origin="job" setDirty={setDirty}
+    back={() => { setApplication(false); api<Detail>('/jobs/' + job.id).then(setJob).catch(err => setError(message(err))) }} />
   return <>
     <button className="link mb-5" onClick={back}>← Back to jobs</button>
     <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
@@ -96,13 +95,15 @@ function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => 
         <p className="leading-7 whitespace-pre-wrap">{job.description_text}</p>
       </article>
       <aside className="panel row-start-1 md:col-start-2">
-        <button className="primary mb-5 w-full" onClick={() => { setCV(true); window.scrollTo(0, 0) }}>Tailor CV</button>
-        <label className="field">Tracking status
+        <button className="primary mb-2 w-full" onClick={() => { setCV(true); window.scrollTo(0, 0) }}>Tailor CV</button>
+        <button className="secondary mb-3 w-full" onClick={() => { setApplication(true); window.scrollTo(0, 0) }}>Track application</button>
+        {job.application_status && <p className="mb-4 text-sm">Application · {label(job.application_status)}</p>}
+        <label className="field mt-2">Job board status
           <select value={job.tracking_status} disabled={busy} onChange={e => track(e.target.value)}>
             <Options values={statuses} />
           </select>
         </label>
-        <p className="subtitle">For your records only. No application is sent.</p>
+        <p className="subtitle">This label only organizes your board.</p>
         {error && <p role="alert">{error}</p>}
         <dl className="my-5 space-y-3 border-y border-line py-5 text-sm">
           {Object.entries({ Availability: label(job.availability),
@@ -111,7 +112,8 @@ function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => 
             <div className="flex justify-between gap-2" key={key}><dt className="text-muted">{key}</dt><dd>{value}</dd></div>)}
         </dl>
         {job.listings.map(listing => <div key={listing.source + listing.source_url} className="mt-3">
-          <span className="text-sm">{label(listing.source)} · </span><Original job={listing} />
+          <span className="block text-xs text-muted">{label(listing.source)}</span>
+          <PostingLink url={listing.source_url} />
           <p className="mt-1 text-xs wrap-anywhere text-muted">{listing.source_url}</p>
         </div>)}
       </aside>
@@ -151,7 +153,7 @@ export function Jobs({ setDirty }: Dirty) {
     setFilters({ ...filters, ...next })
   }
   async function open(id: number) {
-    try { setView(await api<Detail>('/jobs/' + id)) }
+    try { setView(await api<Detail>('/jobs/' + id)); window.scrollTo(0, 0) }
     catch (err) { setError(message(err)) }
   }
   function back() {
@@ -224,11 +226,12 @@ export function Jobs({ setDirty }: Dirty) {
             <button onClick={() => open(job.id)} className="text-left text-lg font-semibold hover:text-forest hover:underline">{job.title}</button>
             <p className="mt-1 text-sm">{job.employer} · {job.location || 'Location unspecified'}</p>
             <p className="mt-1 text-xs text-muted">{label(job.source)} · {localDate(job.last_seen_at)} · Availability {job.availability}</p>
+            {job.application_status && <p className="mt-1 text-sm font-semibold text-forest">Application · {label(job.application_status)}</p>}
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-3">
             {job.score != null && <span className="text-sm font-semibold text-forest">{job.score}/100 fit</span>}
-            <span className="status" data-status={job.tracking_status}>{label(job.tracking_status)}</span>
-            <Original job={job} />
+            <span className="status" data-status={job.tracking_status}>{job.application_status && 'Board · '}{label(job.tracking_status)}</span>
+            <PostingLink url={job.source_url} />
           </div>
         </article>)}
         {page && <Pagination data={page} change={setOffset} />}

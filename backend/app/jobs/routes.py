@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.models import current_score
+from app.applications.models import Application
 from app.core.database import Database
 from app.jobs.models import Employer, Job, Listing, Source
 from app.jobs.storage import store_listing
@@ -20,8 +21,10 @@ summaries = (
         Job.work_mode, Job.tracking_status, Job.availability, Job.first_seen_at,
         Job.last_seen_at, Listing.source_url, Source.connector_type.label("source"),
         current_score().label("score"),
+        Application.status.label("application_status"),
     )
     .select_from(Job)
+    .outerjoin(Application, Application.job_id == Job.id)
     .join(Employer, Job.employer_id == Employer.id)
     .join(Listing, Listing.id == select(func.min(Listing.id)).where(
         Listing.job_id == Job.id,

@@ -31,6 +31,8 @@ def fixture(token: str, *, content: bool = True) -> list[dict]:
         "absolute_url": f"https://example.org/{token}/jobs/101",
         "content": "&lt;p&gt;Synthetic fixture&lt;/p&gt;&lt;script&gt;ignored&lt;/script&gt;",
     }
+    if token.startswith("mvp"):
+        posting.update(title="Backend developer", content="Python is required. SQL is a plus.")
     return [
         posting,
         dict(posting, id=102, location={"name": "Remote - Worldwide"},

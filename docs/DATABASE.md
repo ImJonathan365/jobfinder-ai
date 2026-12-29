@@ -4,7 +4,7 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Application tracking is deferred.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Revision `0006_applications` adds `applications` and `application_events`.
 
 The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
 
@@ -31,6 +31,10 @@ erDiagram
     EMPLOYERS ||--o| APPLICATION_POLICIES : opts_in
     APPLICATIONS ||--o{ APPLICATION_EVENTS : records
 ```
+
+## Phase 6 persistence
+
+The job row is locked during each manual save, including creation. A changed record and its complete activity snapshot commit together. A unique job key prevents duplicate tracking. Version checks protect against concurrent edits. Repeated identical saves create no event. Status and submission use calendar dates because a user may only know the local day. The system timestamps edits independently. The owner can correct a previous status without altering older history. Earlier notes also remain in backups.
 
 ## Phase 5 persistence
 
@@ -70,8 +74,8 @@ Common audit fields `created_at` and `updated_at` are omitted below. Revisions/e
 | `search_source_results` | `id`, `run_id` FK, `source_id` FK, unique pair, `status`, `counts` JSONB, timestamps, `error_code` and redacted summary. |
 | `evaluations` | `id` UUID, `job_id` FK, `profile_revision_id` FK, `job_content_revision`, `provider`, `model`, `prompt_version`, `rubric_version`, `input_hash`, `status`, `score` nullable (check 0-100), `result` JSONB, `error_code`, `started_at`, `finished_at`. Multiple results retained; only successful current revisions count as current. |
 | `resumes` | UUID primary key, job, profile revision, optional evaluation, template and parent references, job content revision, language, model, prompt version, input hash, status, validated JSONB content, PDF and TeX digests, redacted error code, start, finish and approval timestamps. |
-| `applications` | One row per `job_id` (unique FK), optional `resume_id` FK, `mode` (manual/automatic), `status`, `submitted_at`, `external_receipt_id` nullable, `notes`, `updated_at`. |
-| `application_events` | `id`, `application_id` FK, `action`, `outcome`, `actor` (user/system), `attempt_id` nullable UUID, `details` JSONB redacted, `created_at`. Append-only during normal use; retention purge explicit. |
+| `applications` | Unique `job_id` FK, manual-only `mode`, `version`, `status`, `status_on`, optional `submitted_on`, `notes`, optional `resume_id` FK and `updated_at`. |
+| `application_events` | Unique (`application_id`, `version`), user actor, action (created, status_changed, edited), status, both dates, notes, CV reference and `created_at`. Append-only through the API. |
 | `application_policies` (future) | `employer_id` unique FK, `enabled` default false, `minimum_score` check 0-100, `consent_version`, `confirmed_scope` JSONB (specific authorized source, CV policy, declaration text hashes/answers/evidence refs), `confirmed_at`, `revoked_at` nullable. Keep sensitive values out of logs; re-confirm changed wording or data. |
 
 Application tables can be introduced in stages; do not design speculative integration-specific tables before authorization.
@@ -92,7 +96,7 @@ CV content contains ordered entries with a title, description and fact reference
 2. Match canonical job using verified employer + native requisition identifier where available or identical normalized official application URL that uniquely identifies a posting. Index normalized URLs and employer/requisition hints; confirm candidate match before merging. Do not assume generic career URLs identify a job.
 3. Similar employer/title/location alone is a possible duplicate flag, not proof. Mark for manual review and allow merging; carry all listings and application history to the survivor. Never merge distinct or reposted requisitions automatically. Block automatic submission for ambiguous duplicates.
 4. Refresh content hash/revision when material job data changes. Mark prior evaluation/CV stale by comparison with current profile/job revisions. Never close a job just because one fetch failed.
-5. Index `jobs(employer_id, availability)`, `jobs(tracking_status, last_seen_at)`, `job_listings(job_id)`, `evaluations(job_id, profile_revision_id, job_content_revision, finished_at)`, `resumes(job_id, created_at)`, `application_events(application_id, created_at)`. Add a partial unique index on a constant for search run states queued/running/cancelling.
+5. Index `jobs(employer_id, availability)`, `jobs(tracking_status, last_seen_at)`, `job_listings(job_id)`, `evaluations(job_id, profile_revision_id, job_content_revision, finished_at)`, `resumes(job_id, created_at)`, `application_events(application_id, version)`. Add a partial unique index on a constant for search run states queued/running/cancelling.
 6. Reserve an application row in a transaction with its unique job constraint and row lock before any future external send. Transition to sending and append the attempt event before network I/O, commit, then update only upon a known outcome. A crash/timeout after sending is unknown, never silently retried. Do not promise exactly-once delivery across external systems; use provider idempotency if available.
 
 ## States
@@ -103,7 +107,7 @@ CV content contains ordered entries with a title, description and fact reference
 | Search source result | pending, running, succeeded, partial, failed, skipped, cancelled, interrupted |
 | Evaluation / resume | queued, running, cancelling, draft (CV only), succeeded, failed, cancelled, interrupted. Revision mismatch determines staleness. |
 | Job tracking | new, saved, in_review, applied, interview, offer, rejected, not_interested, archived. Owner may correct manually. |
-| Application | pending_review, ready, sending, submitted, failed, unknown, withdrawn. Manual submitted status is user-reported, not an external receipt. No resend from submitted/unknown without verified reconciliation. |
+| Application | pending_review, ready, submitted, interview, offer, rejected, withdrawn, unknown, failed. User-reported only. No transmission or external receipt. |
 
 A single successful past evaluation is never considered current if its relevant inputs or rubric changed. Source-specific status may differ from canonical availability; authoritative information wins, conflicting evidence is unknown pending review.
 

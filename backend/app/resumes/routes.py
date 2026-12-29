@@ -81,11 +81,13 @@ def preview(job_id: int, language: Language, db: Database, template_id: int | No
 
 @router.get("/jobs/{job_id}/resumes")
 def history(job_id: int, db: Database, limit: int = Query(20, ge=1, le=50),
-            offset: int = Query(0, ge=0)) -> list[Summary]:
+            offset: int = Query(0, ge=0), rendered: bool = False) -> list[Summary]:
     if not db.get(Job, job_id):
         raise HTTPException(404, "Job not found.")
-    rows = db.scalars(select(Resume).where(Resume.job_id == job_id)
-                      .order_by(Resume.started_at.desc()).offset(offset).limit(limit))
+    query = select(Resume).where(Resume.job_id == job_id)
+    if rendered:
+        query = query.where(Resume.status == "succeeded")
+    rows = db.scalars(query.order_by(Resume.started_at.desc()).offset(offset).limit(limit))
     return [Summary.model_validate(row, from_attributes=True).model_copy(
         update={"stale": service.stale(db, row)}) for row in rows]
 

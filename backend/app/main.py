@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.ai.codex import CodexProvider, ProviderStatus
 from app.ai.routes import router as assessments
 from app.ai.service import Evaluator
+from app.applications.routes import router as applications
 from app.core.database import ROOT, database_ready, schema_heads
 from app.jobs.routes import router as jobs
 from app.profile.routes import router as profile
@@ -41,6 +42,7 @@ app.include_router(profile)
 app.include_router(jobs)
 app.include_router(assessments)
 app.include_router(resumes)
+app.include_router(applications)
 app.include_router(sources)
 app.include_router(search)
 expected_heads = schema_heads()

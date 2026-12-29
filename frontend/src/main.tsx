@@ -1,4 +1,5 @@
 import { Discovery } from './Discovery'
+import { Applications } from './Applications'
 import { Jobs } from './Jobs'
 import { Profile } from './Profile'
 import { Templates } from './Templates'
@@ -107,7 +108,7 @@ function Status() {
   )
 }
 
-const tabs = ['Jobs', 'Discover', 'Profile', 'CV templates', 'System status'] as const
+const tabs = ['Jobs', 'Discover', 'Applications', 'Profile', 'CV templates', 'System status'] as const
 type Tab = typeof tabs[number]
 
 function App() {
@@ -132,17 +133,18 @@ function App() {
           </span>
           JobFinder AI
         </div>
-        <nav className="order-last flex w-full justify-between gap-2 md:order-none md:w-auto md:gap-7">
+        <nav className="order-last grid w-full grid-cols-3 gap-x-2 sm:flex sm:justify-between lg:order-none lg:w-auto lg:gap-5">
           {tabs.map(item => <button key={item} aria-current={item === tab ? 'page' : undefined}
             onClick={() => navigate(item)}>{item}</button>)}
         </nav>
         <span className="flex items-center gap-2 text-sm font-medium text-muted">
-          <Icon name="lock" size={16} /> Local only
+          <Icon name="lock" size={16} /> Local app
         </span>
       </div>
     </header>
     {tab === 'System status' ? <Status /> : <main className="page py-7 sm:py-10">
       {tab === 'Jobs' && <Jobs setDirty={setDirty} />}
+      {tab === 'Applications' && <Applications setDirty={setDirty} />}
       {tab === 'Discover' && <Discovery />}
       {tab === 'Profile' && <Profile dirty={dirty} setDirty={setDirty} />}
       {tab === 'CV templates' && <Templates dirty={dirty} setDirty={setDirty} />}
