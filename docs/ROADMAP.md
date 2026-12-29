@@ -16,6 +16,8 @@ Implement vertical slices in order. Each phase must boot through Docker Compose,
 
 **Provider review (2026-12-28).** The disabled Codex adapter and local status endpoint passed the 30-test backend suite in Compose. The command isolation check still fails. The [Ollama feasibility review](AI_INTEGRATION.md#provider-options) proposes a small CPU model for a separately approved pilot. Claude Code remains a documentation-only option. No switch of provider or change to the phase 4 acceptance criteria has been approved.
 
+**Phase 4 local pilot (2026-12-28).** The owner authorized a CPU-only Ollama trial with Qwen3 1.7B. Both [measured configurations](OLLAMA_PILOT.md#measurements) produced ten schema-conformant responses and only 6/29 complete requirement matches. The trial failed the quality gate. Keep assessments disabled pending a decision on alternatives. No larger model was downloaded.
+
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 0. Design approval | This documentation | Owner approves scope, defaults, isolation model and phased source policy; no application code yet. |
