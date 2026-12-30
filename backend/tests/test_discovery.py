@@ -117,6 +117,7 @@ class SearchTests(TestCase):
         directory = {item["id"]: item for item in call("GET", "/sources")[1]["items"]}
         ok, failed = [directory[row["source_id"]] for row in result["source_results"]]
         self.assertEqual(ok["found"], result["source_results"][0]["counts"]["discovered"])
+        self.assertEqual(ok["matched"], 2)
         self.assertTrue(ok["last_search_at"])
         self.assertEqual(failed["last_search_status"], "failed")
         self.assertIsNone(failed["found"])

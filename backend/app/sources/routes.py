@@ -53,6 +53,7 @@ class Board(BaseModel):
     last_search_at: datetime | None = None
     last_search_status: str | None = None
     found: int | None = None
+    matched: int | None = None
     last_error: str | None
     retry_after: datetime | None
 
@@ -93,6 +94,7 @@ def list_boards(
         item.last_search_status = result.status
         if result.status in ("succeeded", "partial"):
             item.found = result.counts.get("discovered")
+            item.matched = sum(result.counts.get(key, 0) for key in ("new", "updated", "unchanged"))
     return BoardList(
         items=list(items.values()),
         total=db.scalar(select(func.count()).select_from(query.subquery())),

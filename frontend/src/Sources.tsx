@@ -10,8 +10,9 @@ type Board = {
   id: number, employer: string, board_token: string, enabled: boolean,
   access_status: string, last_error: string | null, retry_after: string | null,
   last_success_at: string | null, last_search_at: string | null,
-  last_search_status: string | null, found: number | null,
+  last_search_status: string | null, found: number | null, matched: number | null,
 }
+
 export function when(value: string) {
   return new Date(value).toLocaleString('en-US', {
     timeZone: 'America/Costa_Rica', dateStyle: 'medium', timeStyle: 'short',
@@ -64,7 +65,7 @@ export function Sources() {
       <div className="mt-4 grid gap-x-6 sm:grid-cols-2">
         {manual.map(([name, platform, url]) =>
           <a key={url} className="link border-t border-line py-3" target="_blank" rel="noopener noreferrer" href={url}>
-            {name} · {platform} ↗
+            {name} · {platform}
           </a>)}
       </div>
     </section>
@@ -158,7 +159,7 @@ function Boards() {
     {page?.items.map(board => <article key={board.id} className="border-t border-line py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 wrap-anywhere">
-          <h3><a className="link" href={official(board)} target="_blank" rel="noopener noreferrer">{board.employer} ↗</a></h3>
+          <h3><a className="link" href={official(board)} target="_blank" rel="noopener noreferrer">{board.employer}</a></h3>
           <p className="text-sm text-muted">{label(board.connector_type)} · {board.board_token}{board.lever_location && ' · ' + board.lever_location} · {label(board.access_status)} · {board.enabled ? 'Enabled' : 'Disabled'}</p>
         </div>
         {board.access_status === 'verified' && <button disabled={busy} className="secondary"
@@ -167,8 +168,8 @@ function Boards() {
         </button>}
       </div>
       <p className="subtitle">{board.last_search_at
-        ? 'Last search · ' + when(board.last_search_at) + ' · ' + label(board.last_search_status ?? '') +
-          (board.found === null ? '' : ' · ' + board.found + ' found before filtering')
+        ? 'Last search · ' + when(board.last_search_at) + ' · ' + label(board.last_search_status ?? 'unknown') +
+          (board.found === null ? '' : ' · ' + board.matched + ' matched out of ' + board.found + ' read')
         : 'No searches yet'}</p>
       {board.last_success_at && <p className="subtitle">Last successful read · {when(board.last_success_at)}</p>}
       {board.last_error && <p className="subtitle">{reason(board.last_error)}

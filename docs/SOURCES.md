@@ -4,7 +4,7 @@ Reviewed on 2026-12-29 for personal discovery. Each connector reads public listi
 
 ## Directory
 
-**Sources** uses the existing employer catalog and registered boards. The latest started search per board supplies its local time, outcome and raw posting count before location filtering. A failed or unfinished read has no reliable count. An access check can update the last successful read without starting a search. Manual links never trigger a server request to the portal or imply permission to collect data.
+**Sources** uses the existing employer catalog and registered boards. The latest started search per board supplies its local time, outcome and both the raw count read and the total of new, updated and unchanged matches. A failed or unfinished read has no reliable count. An access check can update the last successful read without starting a search. Manual links never trigger a server request to the portal or imply permission to collect data.
 
 ## Employer catalog
 
