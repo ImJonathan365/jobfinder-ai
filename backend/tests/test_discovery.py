@@ -114,6 +114,12 @@ class SearchTests(TestCase):
         self.assertEqual(result["counts"]["new"], 2)
         self.assertEqual(result["counts"]["filtered"], 3)
         self.assertEqual(result["source_results"][1]["error_code"], "rate_limited")
+        directory = {item["id"]: item for item in call("GET", "/sources")[1]["items"]}
+        ok, failed = [directory[row["source_id"]] for row in result["source_results"]]
+        self.assertEqual(ok["found"], result["source_results"][0]["counts"]["discovered"])
+        self.assertTrue(ok["last_search_at"])
+        self.assertEqual(failed["last_search_status"], "failed")
+        self.assertIsNone(failed["found"])
         self.assertEqual(call("POST", bad + "/check", {"reviewed": True})[0], 429)
         call("PATCH", bad, {"enabled": False})
         with Session(engine) as db, db.begin():

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.database import Database
 from app.core.validation import Input, Name
 from app.jobs.models import Employer, Source
+from app.search.models import SourceResult
 from app.sources import boards, greenhouse
 from app.sources.public import BoardError
 from app.sources.service import board, read_board
@@ -49,6 +50,9 @@ class Board(BaseModel):
     access_status: str
     access_reviewed_at: datetime | None
     last_success_at: datetime | None
+    last_search_at: datetime | None = None
+    last_search_status: str | None = None
+    found: int | None = None
     last_error: str | None
     retry_after: datetime | None
 
@@ -76,9 +80,21 @@ def list_boards(
     query = select(Source, Employer.display_name).join(Employer).where(
         Source.connector_type.in_(boards.CONNECTORS),
     )
-    rows = db.execute(query.order_by(Source.id.desc()).limit(limit).offset(offset))
+    rows = db.execute(query.order_by(Source.id.desc()).limit(limit).offset(offset)).all()
+    items = {source.id: describe(source, name) for source, name in rows}
+    latest = select(SourceResult).where(
+        SourceResult.source_id.in_(items.keys()), SourceResult.started_at.is_not(None),
+    ).distinct(SourceResult.source_id).order_by(
+        SourceResult.source_id, SourceResult.started_at.desc(), SourceResult.run_id,
+    )
+    for result in db.scalars(latest):
+        item = items[result.source_id]
+        item.last_search_at = result.started_at
+        item.last_search_status = result.status
+        if result.status in ("succeeded", "partial"):
+            item.found = result.counts.get("discovered")
     return BoardList(
-        items=[describe(source, name) for source, name in rows],
+        items=list(items.values()),
         total=db.scalar(select(func.count()).select_from(query.subquery())),
         limit=limit, offset=offset,
     )

@@ -2,6 +2,10 @@
 
 Reviewed on 2026-12-29 for personal discovery. Each connector reads public listings for a selected employer. There is no national index, arbitrary URL fetcher, authenticated portal session or submission operation. No board is enabled by default. Search sends no profile data and starts no model operation.
 
+## Directory
+
+**Sources** uses the existing employer catalog and registered boards. The latest started search per board supplies its local time, outcome and raw posting count before location filtering. A failed or unfinished read has no reliable count. An access check can update the last successful read without starting a search. Manual links never trigger a server request to the portal or imply permission to collect data.
+
 ## Employer catalog
 
 On 2026-12-29 the public connectors returned 155 listings with a Costa Rica location across 34 distinct publisher boards. The count excludes worldwide-only matches and unlisted posts. It is a point-in-time count by publisher, not a count of unique employers hiring directly or a guarantee of ongoing vacancies. The sample favors software, infrastructure, security, data and support teams. Some publishers also recruit for other roles.
@@ -80,7 +84,7 @@ A separate check confirmed both Lever examples return exactly one row when the r
 | [Servicio Civil](https://www.dgsc.go.cr/ingreso.html) | Official entry point for competitions and recruitment information. | No documented public vacancy API with retention terms verified. Use the official competition notice and dates. |
 | [PIEP](https://piep.dgsc.go.cr/PuestosVacantes) | Transparency listings mix external and internal competitions, direct promotions and substitutions. | No automated access. Require a direct listing and explicit user confirmation of external eligibility on manual import. Reject obvious internal notices. Text checks cannot independently verify eligibility. Skip unclear cases. |
 | [Google Jobs](https://developers.google.com/search/docs/appearance/structured-data/job-posting) | JobPosting markup and the [Indexing API](https://developers.google.com/search/apis/indexing-api/v3/using-api) serve publishers. [Cloud Talent Solution](https://docs.cloud.google.com/talent-solution/job-search/docs/jobs) searches records supplied to its own index. | No authorized general Google Jobs feed verified. No result-page scraping, intermediary or paid service. |
-| [UCR external competitions](https://rh.ucr.ac.cr/concursos-externos/) and [Grupo ICE](https://empleos.grupoice.com/content/Preguntas-Frecuentes/?locale=es_ES) | Institution-specific notices and applicant portals. | Direct links in Discover. No documented public read and retention mechanism verified. Do not automate logins or download attachments. |
+| [UCR external competitions](https://rh.ucr.ac.cr/concursos-externos/) and [Grupo ICE](https://empleos.grupoice.com/content/Preguntas-Frecuentes/?locale=es_ES) | Institution-specific notices and applicant portals. | Direct links in Sources. No documented public read and retention mechanism verified. Do not automate logins or download attachments. |
 | [Bluelight](https://bluelight.co/careers) and [SimSpace](https://simspace.com/careers/) | Employer career pages and public ATS boards. | Use only reviewed board endpoints. No crawling of company web pages or interpretation of private APIs. |
 
 For manual-only sources, follow the official portal yourself. Import only material you may store, using a direct public HTTPS posting link without session data. If there is no suitable link or permission, leave the listing on the portal. No automated connector should be inferred from a manual link.

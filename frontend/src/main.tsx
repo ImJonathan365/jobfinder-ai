@@ -1,3 +1,4 @@
+import { Sources } from './Sources'
 import { Discovery } from './Discovery'
 import { Applications } from './Applications'
 import { Jobs } from './Jobs'
@@ -108,7 +109,7 @@ function Status() {
   )
 }
 
-const tabs = ['Jobs', 'Discover', 'Applications', 'Profile', 'CV templates', 'System status'] as const
+const tabs = ['Jobs', 'Discover', 'Sources', 'Applications', 'Profile', 'CV templates', 'System status'] as const
 type Tab = typeof tabs[number]
 
 function App() {
@@ -145,7 +146,8 @@ function App() {
     {tab === 'System status' ? <Status /> : <main className="page py-7 sm:py-10">
       {tab === 'Jobs' && <Jobs setDirty={setDirty} />}
       {tab === 'Applications' && <Applications setDirty={setDirty} />}
-      {tab === 'Discover' && <Discovery />}
+      {tab === 'Discover' && <Discovery sources={() => navigate('Sources')} />}
+      {tab === 'Sources' && <Sources />}
       {tab === 'Profile' && <Profile dirty={dirty} setDirty={setDirty} />}
       {tab === 'CV templates' && <Templates dirty={dirty} setDirty={setDirty} />}
     </main>}
