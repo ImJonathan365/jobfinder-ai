@@ -2,7 +2,7 @@
 
 A personal, local-first job search assistant for Costa Rica.
 
-**JobFinder AI (phase 7 and approved follow-up)** runs locally with React, FastAPI, PostgreSQL, Alembic, APScheduler and Tectonic. Only explicitly reviewed assessment and CV requests go to OpenAI. Local editing, rendering, downloads and job search work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
+**JobFinder AI** runs locally with React, FastAPI, PostgreSQL, Alembic, APScheduler and Tectonic. Only explicitly reviewed assessment and CV requests go to OpenAI. Local editing, rendering, downloads and job search work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
 
 ## Available now
 
@@ -65,7 +65,13 @@ See [CV security and testing](docs/CV_WORKFLOW.md) for limits, offline rendering
 3. Add a note and select **Save application**. Earlier notes and CV references stay in **Activity history**. Leave out credentials and sensitive identifiers.
 4. Return through **Applications** to record an interview, offer or other change. The job board label is independent. Saving a record never sends anything to the employer or Codex.
 
-There is one record per job. Automatic submission is unavailable in the MVP. Scheduled discovery does not assess jobs. Review individual requests before using quota.
+There is one record per job. Scheduled discovery does not assess jobs or submit applications.
+
+### Review submission requirements
+
+Open **Track application → Submission review** after saving edits. Under **Automatic submission preferences**, the global switch and each employer start off. Save each separately. Clear a checkbox and save to revoke. The employer threshold starts at 85. Permissions apply to the exact employer record, even when another record has a similar name.
+
+Link a current approved CV, check the original job and evidence, then confirm only statements you verified. **Save local review** records the reasons and keeps an unsent application pending. It preserves previous submission outcomes. **Recent reviews** shows the latest 20 decisions. There is no authorized sending connector. No preference or confirmation sends personal information to an employer. Apply on the official portal and record the result manually.
 
 The initial product is for one person on one computer. It is not a SaaS platform, a recruitment service, or an unrestricted web-scraping agent.
 

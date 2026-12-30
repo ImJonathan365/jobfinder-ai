@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, label, localDate, message, type Page } from './api'
+import { SubmissionReview } from './SubmissionReview'
 import { canLeave, Options, Pagination, PostingLink } from './common'
 
 const statuses = ['pending_review', 'ready', 'submitted', 'interview', 'offer', 'rejected', 'withdrawn', 'unknown', 'failed']
@@ -172,6 +173,8 @@ export function ApplicationEditor({ job, back, setDirty, origin }: Props & {
         <aside className="panel"><h2 className="subheading">Activity history</h2>
           <p className="subtitle">Your first saved status and any later changes will appear here.</p></aside>}
     </div>}
+    {edit && !changed && <SubmissionReview key={base + '-' + edit.version} base={base} reload={load} disabled={busy} />}
+    {changed && <p className="subtitle">Save or discard edits to review submission requirements.</p>}
   </div>
 }
 

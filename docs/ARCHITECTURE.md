@@ -38,7 +38,7 @@ The backend owns all state and decisions; neither the runner nor an LLM owns sea
 | `applications` | Manual tracking, dates, CV selection and append-only history |
 | `core` | Config, DB/session, lifecycle, logging, shared errors |
 
-Target directory layout. Phase 7 includes the SPA, core, profile, jobs, sources, search, assessment, CV and application modules, migrations and tests. Discovery covers Greenhouse, Lever and Ashby alongside manual import. Other modules are deferred.
+Target directory layout. The current application includes the SPA, core, profile, jobs, sources, search, assessment, CV and application modules, migrations and tests. Discovery covers Greenhouse, Lever and Ashby alongside manual import. Other modules are deferred.
 
 ```text
 frontend/src/{api,components,features,pages}/
@@ -134,9 +134,9 @@ flowchart TD
     L --> P["Tectonic PDF"]
     P --> V["Browser preview / download"]
     V --> M["Open official link; record manual status"]
-    V --> G{"Future: all auto-submit gates pass?"}
+    V --> G{"All submission gates pass?"}
     G -->|No| Q["Pending review"]
-    G -->|Yes| S["Authorized connector only"]
+    G -->|Yes| S["Authorized connector only (unavailable)"]
     S --> H["Record confirmed or uncertain outcome"]
 ```
 
@@ -144,7 +144,11 @@ The [CV workflow](CV_WORKFLOW.md) uses the same bounded background worker as ass
 
 Manual tracking stays local. Opening the original link is a browser action. Saving records a user-reported state and a snapshot in PostgreSQL. It can reference any rendered CV for that job, including an older revision used at the time. Approval and submission are separate decisions. The job board label remains independent. Application notes never enter AI input.
 
-Automatic submission is a later extension and opt-in. After a manual or scheduled discovery/assessment run, the backend can identify opted-in employers and prepare a candidate CV for jobs meeting the configured threshold. Only the separate deterministic application service may submit after rechecking every gate, including approved CV content and declarations; otherwise it creates a pending-review record. This is not a Codex tool call, and cancelling a run prevents any further automatic submissions originating from it. See [Requirements](REQUIREMENTS.md) for the mandatory gate and [Roadmap](ROADMAP.md) for the release boundary.
+Submission review is local and user-initiated. Sources reuses the board catalog, registered employer IDs and search history. A reviewed read permission never grants permission to submit. The [Greenhouse job board API](https://docs.greenhouse.io/job-board.html) requires a key for POST. [Lever](https://github.com/lever/postings-api) requires an administrator-issued key and [Ashby](https://developers.ashbyhq.com/reference/applicationformsubmit) requires `candidatesWrite`. No such authorization is configured. Manual portals require personal review. There is no live adapter, scheduled send, browser automation or model tool for submissions.
+
+The [local review API](API.md#local-submission-review) binds confirmations to the exact job, employer, policy versions, current assessment and evidence, selected CV and declaration text. Ambiguous requirements, missing facts, a low score, stale or unapproved CV, unavailable PDF, prior attempts and unknown availability block progression. The owner must verify completeness against the original posting. A changed scope requires fresh review.
+
+Only tests exercise the internal adapter protocol. They commit a unique reservation, recheck the [mandatory gates](REQUIREMENTS.md) immediately before dispatch and require an explicit acceptance reference for the correct job. Interruption or ambiguous delivery blocks retries. Enabling a real channel would require separate authorization, a tested contract for permissions, externally open jobs, all questions, attachments, signatures and receipts, fresh owner consent and a manual reconciliation procedure.
 
 ## References
 

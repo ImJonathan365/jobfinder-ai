@@ -4,7 +4,7 @@ PostgreSQL is the source of truth. Use SQLAlchemy 2.x and Alembic. Use bigint id
 
 ## Entity relationships
 
-The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Revision `0006_applications` adds `applications` and `application_events`. Revision `0007_public_boards` extends source access and adds `sources.lever_location` and `jobs.availability_checked_at`.
+The diagram shows the target schema. Revision `0002_profile_jobs` builds on `0001_foundation` and adds `profile`, `profile_revisions`, `cv_templates`, `employers`, `sources`, `jobs` and `job_listings`. Revision `0003_discovery` extends sources and creates `settings`, `search_runs` and `search_source_results`. Revision `0004_evaluations` adds `evaluations`. Revision `0005_resumes` adds `resumes`. Revision `0006_applications` adds `applications` and `application_events`. Revision `0007_public_boards` extends source access and adds `sources.lever_location` and `jobs.availability_checked_at`. Revision `0008_submission_review` adds local policies and review history.
 
 The migration inserts the singleton, its empty first revision with Costa Rica preferences and the manual source. The active template starts unset until the owner supplies reviewed LaTeX. A row lock on the singleton serializes saves. Profile and template versions are append-only through the API. Removing a profile record in the editor leaves it in earlier snapshots.
 
@@ -28,7 +28,8 @@ erDiagram
     CV_TEMPLATES ||--o{ RESUMES : renders
     JOBS ||--o| APPLICATIONS : tracks
     RESUMES o|--o{ APPLICATIONS : selected
-    EMPLOYERS ||--o| APPLICATION_POLICIES : opts_in
+    EMPLOYERS o|--o{ SUBMISSION_POLICIES : scopes
+    JOBS ||--o{ SUBMISSION_REVIEWS : records
     APPLICATIONS ||--o{ APPLICATION_EVENTS : records
 ```
 
@@ -82,9 +83,10 @@ Common audit fields `created_at` and `updated_at` are omitted below. Revisions/e
 | `resumes` | UUID primary key, job, profile revision, optional evaluation, template and parent references, job content revision, language, model, prompt version, input hash, status, validated JSONB content, PDF and TeX digests, redacted error code, start, finish and approval timestamps. |
 | `applications` | Unique `job_id` FK, manual-only `mode`, `version`, `status`, `status_on`, optional `submitted_on`, `notes`, optional `resume_id` FK and `updated_at`. |
 | `application_events` | Unique (`application_id`, `version`), user actor, action (created, status_changed, edited), status, both dates, notes, CV reference and `created_at`. Append-only through the API. |
-| `application_policies` (future) | `employer_id` unique FK, `enabled` default false, `minimum_score` check 0-100, `consent_version`, `confirmed_scope` JSONB (specific authorized source, CV policy, declaration text hashes/answers/evidence refs), `confirmed_at`, `revoked_at` nullable. Keep sensitive values out of logs; re-confirm changed wording or data. |
+| `submission_policies` | Append-only consent changes. A null employer identifies the global switch. Highest ID per scope wins. Absence means disabled. |
+| `submission_reviews` | Job, scope digest, confirmed check IDs, blocking reasons, time, status and optional receipt. A partial unique index allows only one sending, submitted or unknown row per job. |
 
-Application tables can be introduced in stages; do not design speculative integration-specific tables before authorization.
+The manual application and its event log remain independent of the review ledger. The API lists the latest 20 reviews and PostgreSQL retains the full history.
 
 ### Profile data
 
@@ -103,7 +105,7 @@ CV content contains ordered entries with a title, description and fact reference
 3. Similar employer/title/location alone is a possible duplicate flag, not proof. Mark for manual review and allow merging; carry all listings and application history to the survivor. Never merge distinct or reposted requisitions automatically. Block automatic submission for ambiguous duplicates.
 4. Refresh content hash/revision when material job data changes. Mark prior evaluation/CV stale by comparison with current profile/job revisions. Never close a job just because one fetch failed.
 5. Index `jobs(employer_id, availability)`, `jobs(tracking_status, last_seen_at)`, `job_listings(job_id)`, `evaluations(job_id, profile_revision_id, job_content_revision, finished_at)`, `resumes(job_id, created_at)`, `application_events(application_id, version)`. Add a partial unique index on a constant for search run states queued/running/cancelling.
-6. Reserve an application row in a transaction with its unique job constraint and row lock before any future external send. Transition to sending and append the attempt event before network I/O, commit, then update only upon a known outcome. A crash/timeout after sending is unknown, never silently retried. Do not promise exactly-once delivery across external systems; use provider idempotency if available.
+6. Lock the job and singleton settings row, check prior events and conflicting canonical links and commit a reservation before dispatch. Recheck the scoped decision under lock. Startup converts interrupted reservations to unknown. No automatic retry.
 
 ## States
 

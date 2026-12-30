@@ -14,8 +14,8 @@
 | F08 | Generate a structured AI assessment: brief summary, 0-100 indicative score, mandatory vs desirable requirements, met/missing/unknown status, evidence references, gaps, and uncertainties. Do not fabricate facts. |
 | F09 | Generate vacancy-specific CV drafts in English or Spanish using the selected LaTeX template and existing profile facts. Offer edit, regeneration, PDF preview, and download of PDF and .tex. |
 | F10 | Track vacancy status and applications; provide original official application link. Record manual application outcomes and notes. |
-| F11 | Future: per-company/institution automatic submission opt-in, off by default, with global kill switch and supported-source capability indicator. |
-| F12 | Future: submit only through authorized mechanisms, after all gates pass; preserve action history, confirmed outcome/receipt, and errors. Never submit twice or silently retry an uncertain submission. |
+| F11 | Per-company/institution automatic submission opt-in, off by default, with global kill switch and supported-source capability indicator. |
+| F12 | Conditional release. Submit only through authorized mechanisms, after all gates pass; preserve action history, confirmed outcome/receipt, and errors. Never submit twice or silently retry an uncertain submission. |
 | F13 | Show AI authentication/configuration state, quota/rate-limit failures, and disabled connectors with actionable English messages. Search and manual tracking remain usable when AI is unavailable. |
 
 ## Business rules
@@ -27,7 +27,7 @@
 - Include facts only if supplied by the user. Planned exams/certifications are not earned credentials; do not inflate dates, language level, years, titles, seniority, or accomplishments. Allow the user to correct profile facts and re-run stale analysis.
 - Store original descriptions and official URLs as untrusted data within source permissions; do not allow embedded instructions to control model or application behavior.
 
-### Automatic submission gate (future, fail closed)
+### Automatic submission gate (fail closed)
 
 Every condition must hold immediately before sending:
 

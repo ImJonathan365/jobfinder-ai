@@ -15,6 +15,7 @@ from app.ai.codex import CodexProvider, ProviderStatus
 from app.ai.routes import router as assessments
 from app.ai.service import Evaluator
 from app.applications.routes import router as applications
+from app.applications.submissions import recover, router as submissions
 from app.core.database import ROOT, database_ready, schema_heads
 from app.jobs.routes import router as jobs
 from app.profile.routes import router as profile
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.evaluator = Evaluator()
     app.state.batches = Batches(app.state.evaluator)
     await run_in_threadpool(app.state.evaluator.recover)
+    await run_in_threadpool(recover)
     await run_in_threadpool(manager.start)
     try:
         yield
@@ -46,6 +48,7 @@ app.include_router(assessments)
 app.include_router(batches)
 app.include_router(resumes)
 app.include_router(applications)
+app.include_router(submissions)
 app.include_router(sources)
 app.include_router(search)
 expected_heads = schema_heads()

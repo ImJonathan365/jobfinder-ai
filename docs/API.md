@@ -9,6 +9,14 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 
 Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
 
+## Local submission review
+
+Use `/jobs/{id}/submission-review` under the same API prefix. There is no network submission route.
+
+- GET returns the exact employer ID and name, global and employer policies, review scope, checks, blocking reasons and the 20 latest reviews. A policy starts disabled at version zero. The initial employer threshold is 85.
+- PATCH accepts `target` (`global` or `employer`), `employer_id`, current policy `version`, Boolean `enabled` and integer `threshold` from 1 to 100. Only the employer threshold affects scoring. Saving a preference appends a new version. Use false to revoke. A changed employer or stale version returns 409.
+- POST accepts the exact `scope` from GET and `confirmed`, an array of individually checked IDs. A changed scope returns 409. Unknown IDs and extra properties are invalid. Incomplete checks are recorded as reasons for review. The server returns the refreshed review. It creates a pending record if missing or returns a ready record to pending while retaining notes and the linked CV. It preserves previously reported outcomes. Neither a model nor an HTTP request can supply a channel, authorization, destination or receipt.
+
 ## Catalog, filters and batch assessments
 
 Catalog entries populate the existing board registration endpoint. **Check and enable** sends a reviewed check followed by an enable request only on success. A failure can leave a verified but disabled record, which the owner can enable separately.
@@ -58,7 +66,7 @@ For a revision, post `{"confirmed":true,"content":{"entries":[{"fact_id":"<confi
 
 ## Phase 3 usage
 
-- `GET /sources` lists registered employer boards, access state, cooldown and last read diagnostics. `POST /sources` accepts `{"connector_type":"greenhouse","employer":"Example","board_token":"example"}` and registers a disabled source without network access. Greenhouse tokens use lowercase letters, numbers, underscores and hyphens, starting with a letter or digit. Maximum length is 80.
+- `GET /sources` lists registered employer boards, access state, cooldown and last read diagnostics. The latest started search supplies `last_search_at`, `last_search_status`, raw `found` and accepted `matched` counts. Counts are null until a successful or partial result. `POST /sources` accepts `{"connector_type":"greenhouse","employer":"Example","board_token":"example"}` and registers a disabled source without network access. Greenhouse tokens use lowercase letters, numbers, underscores and hyphens, starting with a letter or digit. Maximum length is 80.
 - `POST /sources/{id}/check` requires `{"reviewed":true}` after confirming the terms. A successful public read marks the board verified. `PATCH /sources/{id}` with `{"enabled":true}` then opts the board in. Set false to disable it. Checking is separate from enabling. Access failures can block a board. Respect the reported retry time.
 - `GET /settings` returns the schedule and next occurrence. `PATCH /settings` accepts `schedule_enabled`, `daily_time` in 24-hour HH:MM format, and `run_timeout_seconds` between 30 and 3600. The timezone is fixed to America/Costa_Rica.
 - `POST /search-runs` with `{}` returns 202 and the run. An active run or missing enabled source returns 409. `GET /search-runs` lists recent runs. `GET /search-runs/{id}` returns the run and per-board results. Poll every two seconds while queued, running or cancelling. `POST /search-runs/{id}/cancel` with `{}` returns 202. Repeated cancellation leaves terminal results intact.
@@ -97,7 +105,6 @@ For a revision, post `{"confirmed":true,"content":{"entries":[{"fact_id":"<confi
 | POST | `/sources/{id}/check` | Check permitted access and configuration without enabling automatically |
 | GET / POST | `/employers` | List or create employer registry entries |
 | PATCH | `/employers/{id}` | Edit employer metadata/aliases |
-| GET / PUT | `/employers/{id}/application-policy` | Future: read or explicitly confirm/revoke opt-in and policy scope; invalid if unsupported |
 
 Prefer disabling historical sources to deleting them. A check must not bypass platform restrictions or imply that terms/authorization were verified solely by a successful request.
 
@@ -174,7 +181,7 @@ PDF responses use `application/pdf` and safe `Content-Disposition`; TeX download
 | GET | `/jobs/{id}/application` | Manual record or null |
 | PUT | `/jobs/{id}/application` | Create/update manual tracking or pending review, notes, selected resume; never remotely submits |
 | GET | `/applications/{id}/events` | Append-only action and outcome history |
-| POST | `/applications/{id}/review` | Future: confirm specific questions/declarations or update review issues |
+| GET / PATCH / POST | `/jobs/{id}/submission-review` | Inspect, configure or save a local review |
 | POST | `/applications/{id}/submit` | Future, only for a verified authorized adapter; reserve and run submission gate, otherwise 409; no AI-driven submission |
 | POST | `/applications/{id}/reconcile` | Future: owner records verified remote outcome for uncertain attempt |
 

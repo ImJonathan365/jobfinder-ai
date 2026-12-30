@@ -132,6 +132,23 @@ def current(job_id: int, db: Database) -> Current | None:
     return Current.model_validate(row, from_attributes=True) if row else None
 
 
+def record(db: Database, job_id: int, row: Application | None, values: dict) -> Application:
+    now = datetime.now(UTC)
+    if not row:
+        row = Application(job_id=job_id)
+        db.add(row)
+        action = "created"
+    else:
+        action = "status_changed" if row.status != values["status"] else "edited"
+    for key, value in values.items():
+        setattr(row, key, value)
+    row.version = (row.version or 0) + 1
+    row.updated_at = now
+    db.flush()
+    db.add(Event(application_id=row.id, version=row.version, action=action, created_at=now, **values))
+    return row
+
+
 @router.put("/jobs/{job_id}/application", responses={201: {"model": Current}})
 def save(job_id: int, body: Update, db: Database, response: Response) -> Current:
     with db.begin():
@@ -148,20 +165,9 @@ def save(job_id: int, body: Update, db: Database, response: Response) -> Current
             resume = db.get(Resume, body.resume_id)
             if not resume or resume.job_id != job_id or resume.status != "succeeded":
                 raise HTTPException(422, "Choose a rendered CV for this job.")
-        now = datetime.now(UTC)
         if not row:
             response.status_code = 201
-            row = Application(job_id=job_id)
-            db.add(row)
-            action = "created"
-        else:
-            action = "status_changed" if row.status != body.status else "edited"
-        for key, value in values.items():
-            setattr(row, key, value)
-        row.version = body.version + 1
-        row.updated_at = now
-        db.flush()
-        db.add(Event(application_id=row.id, version=row.version, action=action, created_at=now, **values))
+        row = record(db, job_id, row, values)
         return Current.model_validate(row, from_attributes=True)
 
 
