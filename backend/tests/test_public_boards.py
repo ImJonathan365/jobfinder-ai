@@ -57,6 +57,8 @@ class BoardTests(TestCase):
         self.assertIsNone(normalize(isListed=False))
         self.assertIsNone(normalize(secondaryLocations=[], location="Remote LATAM"))
         self.assertIsNone(normalize(secondaryLocations=[], location="Worldwide except Costa Rica"))
+        self.assertEqual(normalize(isRemote=True, location="Worldwide Remote")[1].work_mode, "remote")
+        self.assertEqual(normalize(location="Worldwide Remote")[1].location, "Heredia, Costa Rica")
         self.assertEqual(normalize()[1].location, "Heredia, Costa Rica")
         self.assertEqual(normalize(address={"postalAddress": {"addressCountry": "CR"}},
                                    secondaryLocations=[])[1].location, "Remote, Costa Rica")

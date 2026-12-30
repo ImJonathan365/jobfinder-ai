@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 from app.ai.models import current_score
 from app.applications.models import Application
 from app.core.database import Database
+from app.jobs.filters import AREAS, LEVELS, Area, Level, title_match
 from app.jobs.models import Employer, Job, Listing, Source
 from app.jobs.storage import store_listing
 from app.jobs.schemas import (
-    Availability, JobDetail, JobImport, JobList, JobSummary, ManualImport, Tracking, TrackingUpdate,
+    Availability, JobDetail, JobImport, JobList, JobSummary, ManualImport, Mode, Tracking, TrackingUpdate,
 )
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
@@ -48,6 +49,8 @@ def detail(db: Session, job_id: int) -> JobDetail:
 def list_jobs(
     db: Database, q: str = Query("", max_length=300),
     employer: str = Query("", max_length=300), location: str = Query("", max_length=300),
+    work_mode: Mode | None = None, area: Area | None = None, level: Level | None = None,
+    include_unknown: bool = True,
     tracking_status: Tracking | None = None, availability: Availability | None = None,
     source: Literal["manual", "greenhouse", "lever", "ashby"] | None = None,
     sort: Literal["newest", "oldest", "score"] = "newest",
@@ -68,8 +71,16 @@ def list_jobs(
         )))
     if employer:
         query = query.where(Employer.display_name.icontains(employer, autoescape=True))
-    if location:
-        query = query.where(Job.location.icontains(location, autoescape=True))
+    if location.strip():
+        match = Job.location.icontains(location.strip(), autoescape=True)
+        query = query.where(or_(match, Job.location.in_(["", "Unknown", "Remote"])) if include_unknown else match)
+    if work_mode:
+        modes = [work_mode, "unknown"] if include_unknown else [work_mode]
+        query = query.where(Job.work_mode.in_(modes))
+    if area:
+        query = query.where(title_match(AREAS, area, include_unknown))
+    if level:
+        query = query.where(title_match(LEVELS, level, include_unknown))
     if tracking_status:
         query = query.where(Job.tracking_status == tracking_status)
     if availability:

@@ -9,6 +9,17 @@ Foundation exposes the following read-only routes and a local [OpenAPI schema](h
 
 Domain endpoints use `/api/v1`, JSON UTF-8 and English field names. See [Deployment](DEPLOYMENT.md) for Host, Origin and mutation checks. The usage sections cover the implemented endpoints. Other operations in the target contract below are planned.
 
+## Catalog, filters and batch assessments
+
+Catalog entries populate the existing board registration endpoint. **Check and enable** sends a reviewed check followed by an enable request only on success. A failure can leave a verified but disabled record, which the owner can enable separately.
+
+- `GET /jobs` accepts `work_mode` (remote, hybrid, on_site, unknown), `location`, `area` (software, cloud_devops, infrastructure, networks, security, support, data, other), `level` (entry, mid, senior, lead) and `include_unknown` (default true). Area and level are independent bilingual title hints. A title may match multiple categories. Explicit filters also include unclassified titles or missing fields unless strict matching is requested. Location uses case-insensitive substring matching and treats blank, Unknown and Remote as unspecified. These filters run before pagination and do not change records or expand discovery scope.
+- The derived `remote_scope` is null for non-remote or unknown modes. For remote jobs it is `costa_rica` for explicit country matches, `worldwide` for accepted worldwide labels, otherwise `unconfirmed`. This is a location signal only.
+- `GET /jobs/{id}/evaluation-input` also returns `cached`. Use the preview for every selected job. Review any data to be sent before consent.
+- `POST /evaluation-batches` accepts one to five distinct jobs in order and returns 202. Each item carries a positive `job_id` and its reviewed 64-character lowercase SHA-256 `input_hash`. Set `consent` to the boolean true and `max_calls` to an integer from zero to the selection size. Invalid selections return 422 and a busy worker returns 409.
+- `GET /evaluation-batches/latest` returns null after process startup or the latest batch with its UUID, status, cap, attempted count and per-job status, reason and evaluation ID. No prompts or evidence are exposed by this route. Poll during execution. Individual results remain accessible through job assessment history.
+- `POST /evaluation-batches/{id}/cancel` stops the active operation and skips pending jobs. An unknown or replaced batch returns 404. The current process retains only the latest batch. See [batch limits](AI_INTEGRATION.md#batch-assessments).
+
 ## Phase 7 usage
 
 - `POST /sources` also accepts `{"connector_type":"lever","employer":"Example","board_token":"example","lever_location":"San Jose, Costa Rica"}` or `{"connector_type":"ashby","employer":"Example","board_token":"Example"}`. Location is optional and limited to 120 characters for Lever only. Preserve token case on the new providers. Duplicate tokens within a provider return 409 even when only case differs. Choose the location carefully because the saved scope is fixed.

@@ -4,6 +4,7 @@ import { canLeave, Options, Pagination, PostingLink } from './common'
 import { Landscape } from './Landscape'
 import { Resumes } from './Resumes'
 import { ApplicationEditor } from './Applications'
+import { BatchPanel } from './Batch'
 import { Assessment } from './Assessment'
 
 const statuses = ['new', 'saved', 'in_review', 'applied', 'interview', 'offer', 'rejected', 'not_interested', 'archived']
@@ -11,14 +12,15 @@ type Job = {
   id: number, title: string, employer: string, location: string, work_mode: string,
   tracking_status: string, availability: string, source: string, source_url: string,
   availability_checked_at: string | null, first_seen_at: string, last_seen_at: string, score: number | null,
-  application_status: string | null,
+  application_status: string | null, remote_scope: 'costa_rica' | 'worldwide' | 'unconfirmed' | null,
 }
 type Detail = Job & {
   description_text: string, content_revision: number,
   listings: Pick<Job, 'source' | 'source_url'>[],
 }
 type Dirty = { setDirty: (value: boolean) => void }
-const defaults = { q: '', tracking_status: '', employer: '', location: '', availability: '', source: '', min_score: '', sort: 'newest' }
+const scopes = { costa_rica: 'Remote · Costa Rica listed', worldwide: 'Remote · Worldwide', unconfirmed: 'Remote · Check eligibility' }
+const defaults = { q: '', work_mode: '', area: '', level: '', include_unknown: '', tracking_status: '', employer: '', location: '', availability: '', source: '', min_score: '', sort: 'newest' }
 
 function ImportForm({ onSave, cancel, setDirty }: Dirty & {
   onSave: (job: Detail, created: boolean) => void, cancel: () => void,
@@ -99,7 +101,7 @@ function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => 
       <article className="panel wrap-anywhere">
         <p className="mb-2 font-semibold text-forest">{job.employer}</p>
         <h1 className="title">{job.title}</h1>
-        <p className="subtitle">{job.location || 'Location unspecified'} · {label(job.work_mode)} work mode</p>
+        <p className="subtitle">{job.location || 'Location unspecified'} · {job.remote_scope ? scopes[job.remote_scope] : label(job.work_mode) + ' work mode'}</p>
         <Assessment jobId={job.id} />
         <h2 className="subheading mt-7 mb-4 border-t border-line pt-6">Job description</h2>
         <p className="leading-7 whitespace-pre-wrap">{job.description_text}</p>
@@ -135,6 +137,9 @@ function JobDetails({ initial, back, setDirty }: { initial: Detail, back: () => 
 export function Jobs({ setDirty }: Dirty) {
   const [view, setView] = useState<'list' | 'import' | Detail>('list')
   const [notice, setNotice] = useState('')
+  const [selected, setSelected] = useState<Job[]>([])
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [revision, setRevision] = useState(0)
   const [filters, setFilters] = useState(defaults)
   const [offset, setOffset] = useState(0)
   const [page, setPage] = useState<Page<Job>>()
@@ -157,7 +162,7 @@ export function Jobs({ setDirty }: Dirty) {
       finally { if (active) setLoading(false) }
     }, 200)
     return () => { active = false; clearTimeout(timer) }
-  }, [filters, offset, view])
+  }, [filters, offset, view, revision])
 
   function change(next: Partial<typeof defaults>) {
     setOffset(0)
@@ -187,13 +192,15 @@ export function Jobs({ setDirty }: Dirty) {
     <div className="mb-6 flex items-center justify-between gap-3">
       <div>
         <h1 className="title">Job board</h1>
-        <p className="subtitle">Imported and discovered vacancies</p>
+        <p className="subtitle">Select up to five open or unverified jobs to review a batch.</p>
       </div>
       <button className="primary shrink-0" onClick={() => setView('import')}>
         <span className="text-xl leading-none" aria-hidden="true">+</span> Import job
       </button>
     </div>
     {error && <p role="alert">{error}</p>}
+    <BatchPanel selected={selected} clear={() => setSelected([])} remove={id => setSelected(selected.filter(j => j.id !== id))}
+      busy={batchBusy} setBusy={setBatchBusy} refresh={() => setRevision(n => n + 1)} />
     {page?.total === 0 && !filtered && !offset && !error ?
       <section className="hero">
         <Landscape />
@@ -224,18 +231,42 @@ export function Jobs({ setDirty }: Dirty) {
           </select>
           <input placeholder="Employer" aria-label="Employer" value={filters.employer} onChange={e => change({ employer: e.target.value })} />
           <input placeholder="Location" aria-label="Location" value={filters.location} onChange={e => change({ location: e.target.value })} />
+          <select aria-label="Work mode" value={filters.work_mode} onChange={e => change({ work_mode: e.target.value })}>
+            <option value="">Any work mode</option><Options values={modes} />
+          </select>
+          <select aria-label="Professional area" value={filters.area} onChange={e => change({ area: e.target.value })}>
+            <option value="">Any professional area</option>
+            <option value="software">Software &amp; QA</option><option value="cloud_devops">Cloud &amp; DevOps</option>
+            <Options values={['infrastructure', 'networks', 'security', 'support', 'data', 'other']} />
+          </select>
+          <select aria-label="Experience level" value={filters.level} onChange={e => change({ level: e.target.value })}>
+            <option value="">Any experience level</option><Options values={['entry', 'mid', 'senior', 'lead']} />
+          </select>
+          <label className="check sm:col-span-2">
+            <input type="checkbox" checked={!filters.include_unknown}
+              onChange={e => change({ include_unknown: e.target.checked ? '' : 'false' })} />
+            Include jobs with missing details
+          </label>
           <select aria-label="Availability" value={filters.availability} onChange={e => change({ availability: e.target.value })}>
             <option value="">Any availability</option><Options values={['unknown', 'open', 'closed']} />
           </select>
         </div>}
+        {more && <p className="subtitle mt-3">Area and experience use title keywords. Unclear matches need review.
+          Remote labels reflect the posting, not confirmed residency or work authorization.</p>}
         <div className="my-5 flex justify-between text-sm text-muted" aria-live="polite">
           {loading ? 'Loading jobs…' : page && page.total + (page.total === 1 ? ' job' : ' jobs')}
           {filtered && <button className="link" onClick={() => change(defaults)}>Clear filters</button>}
         </div>
         {page?.items.map(job => <article className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-5" key={job.id}>
+          {job.availability !== 'closed' && <input aria-label={'Select for batch: ' + job.title} type="checkbox"
+            checked={selected.some(j => j.id === job.id)}
+            disabled={batchBusy || (selected.length >= 5 && !selected.some(j => j.id === job.id))}
+            onChange={e => setSelected(e.target.checked ? [...selected, job] : selected.filter(j => j.id !== job.id))} />}
           <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
             <button onClick={() => open(job.id)} className="text-left text-lg font-semibold hover:text-forest hover:underline">{job.title}</button>
             <p className="mt-1 text-sm">{job.employer} · {job.location || 'Location unspecified'}</p>
+            <p className="mt-1 text-sm text-forest">{job.remote_scope ? scopes[job.remote_scope] :
+              job.work_mode === 'unknown' ? 'Work mode unspecified' : label(job.work_mode)}</p>
             <p className="mt-1 text-xs text-muted">{label(job.source)} · {localDate(job.last_seen_at)} · Availability {job.availability}</p>
             {job.application_status && <p className="mt-1 text-sm font-semibold text-forest">Application · {label(job.application_status)}</p>}
           </div>

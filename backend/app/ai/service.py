@@ -40,6 +40,13 @@ def inputs(db: Session, job_id: int, *, lock=False):
     return data, digest, job.content_revision, revision.id
 
 
+def cached_id(db: Session, job_id: int, digest: str) -> UUID | None:
+    return db.scalar(select(Evaluation.id).where(
+        Evaluation.job_id == job_id, Evaluation.input_hash == digest,
+        Evaluation.status == "succeeded",
+    ).order_by(Evaluation.finished_at.desc()).limit(1))
+
+
 def finish(row: Evaluation | Resume, status: str, error: str | None = None):
     row.status = status
     row.error_code = error
@@ -75,10 +82,7 @@ class Evaluator:
                     if digest != current:
                         raise HTTPException(409, "Job or profile changed. Review the new input.")
                     if not refresh:
-                        cached = db.scalar(select(Evaluation.id).where(
-                            Evaluation.job_id == job_id, Evaluation.input_hash == current,
-                            Evaluation.status == "succeeded",
-                        ).order_by(Evaluation.finished_at.desc()).limit(1))
+                        cached = cached_id(db, job_id, current)
                         if cached:
                             return cached, True
                     self.check_available()
@@ -92,10 +96,10 @@ class Evaluator:
             except IntegrityError:
                 raise HTTPException(409, "Another assessment is active.") from None
             stop = self.stops[identifier] = Event()
-            self.pool.submit(self._run, identifier, data, stop)
+            self.pool.submit(self.run_one, identifier, data, stop)
             return identifier, False
 
-    def _run(self, identifier: UUID, data: EvaluationInput, stop: Event) -> None:
+    def run_one(self, identifier: UUID, data: EvaluationInput, stop: Event) -> None:
         try:
             with Session(engine) as db, db.begin():
                 row = db.get_one(Evaluation, identifier, with_for_update=True)

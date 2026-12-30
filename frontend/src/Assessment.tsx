@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, label, localDate, message } from './api'
 
 type Fact = { id: string, section: string, text: string }
-type Preview = { input_hash: string, data: { description: string, facts: Fact[] } }
+export type Preview = { input_hash: string, cached: boolean, data: { description: string, facts: Fact[] } }
 type Provider = { enabled: boolean, auth: string, model: string }
 type Requirement = {
   id: string, excerpt: string, category: string, status: string, fact_ids: string[], rationale: string
@@ -28,7 +28,7 @@ const errors: Record<string, string> = {
   input_too_large: 'The reviewed input exceeds the size limit. Shorten the text before retrying.',
 }
 
-function Evidence({ fact }: { fact: Fact }) {
+export function Evidence({ fact }: { fact: Fact }) {
   return <div className="my-2 rounded-lg bg-white px-3 py-2 text-sm whitespace-pre-wrap">
     <strong className="block text-forest">{label(fact.section)}</strong>{fact.text}
   </div>

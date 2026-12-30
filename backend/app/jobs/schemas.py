@@ -3,9 +3,10 @@ from datetime import datetime
 from typing import Literal
 from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, computed_field, field_validator, model_validator
 
 from app.core.validation import Input, Link, Name, SourceText
+from app.sources.public import location_match
 
 Tracking = Literal[
     "new", "saved", "in_review", "applied", "interview",
@@ -83,6 +84,15 @@ class JobSummary(BaseModel):
     last_seen_at: datetime
     source_url: str
     source: str
+
+    @computed_field
+    @property
+    def remote_scope(self) -> str | None:
+        if self.work_mode != "remote":
+            return None
+        if not location_match(self.location):
+            return "unconfirmed"
+        return "costa_rica" if "costa rica" in self.location.casefold() else "worldwide"
 
 
 class Provenance(BaseModel):

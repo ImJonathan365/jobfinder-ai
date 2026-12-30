@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.concurrency import run_in_threadpool
 
+from app.ai.batches import Batches, router as batches
 from app.ai.codex import CodexProvider, ProviderStatus
 from app.ai.routes import router as assessments
 from app.ai.service import Evaluator
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     manager = SearchManager()
     app.state.search = manager
     app.state.evaluator = Evaluator()
+    app.state.batches = Batches(app.state.evaluator)
     await run_in_threadpool(app.state.evaluator.recover)
     await run_in_threadpool(manager.start)
     try:
@@ -41,6 +43,7 @@ app = FastAPI(title="JobFinder AI", docs_url=None, redoc_url=None, lifespan=life
 app.include_router(profile)
 app.include_router(jobs)
 app.include_router(assessments)
+app.include_router(batches)
 app.include_router(resumes)
 app.include_router(applications)
 app.include_router(sources)

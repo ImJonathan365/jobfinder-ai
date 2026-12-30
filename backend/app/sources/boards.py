@@ -98,12 +98,15 @@ def matching_place(kind: Connector, row: dict) -> str | None:
         if not isinstance(secondary, list):
             raise ValueError("Invalid locations")
         places = [ashby_place(row), *(ashby_place(item) for item in secondary)]
+    worldwide = None
     for place in places:
         if not isinstance(place, str):
             raise ValueError("Invalid location")
         if location_match(place.strip()):
-            return place.strip()
-    return None
+            if "costa rica" in place.casefold():
+                return place.strip()
+            worldwide = place.strip()
+    return worldwide
 
 
 def normalize(kind: Connector, token: str, row: dict, employer: str) -> tuple[str, JobImport] | None:
@@ -133,6 +136,8 @@ def normalize(kind: Connector, token: str, row: dict, employer: str) -> tuple[st
     if url.hostname != host or url.path.rstrip("/") != f"/{token}/{identifier}":
         raise ValueError("Unexpected posting link")
     mode = str(row.get("workplaceType", "")).casefold().replace("-", "")
+    if kind == "ashby" and mode in ("", "none", "unspecified") and row.get("isRemote") is True:
+        mode = "remote"
     modes = {"onsite": "on_site", "remote": "remote", "hybrid": "hybrid"}
     return identifier, JobImport(
         title=row.get("text" if lever else "title"), employer=employer, source_url=link,

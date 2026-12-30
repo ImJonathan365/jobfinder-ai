@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.ai.assessment import RUBRIC, EvaluationInput
 from app.ai.bridge import MODEL
 from app.ai.models import PROMPT, Evaluation
-from app.ai.service import inputs
+from app.ai.service import cached_id, inputs
 from app.core.database import Database
 from app.core.validation import Input
 from app.jobs.models import Job
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/v1", tags=["assessments"])
 
 
 class Preview(BaseModel):
+    cached: bool
     input_hash: str
     data: EvaluationInput
 
@@ -67,7 +68,7 @@ def view(db: Database, row: Evaluation) -> View:
 @router.get("/jobs/{job_id}/evaluation-input")
 def preview(job_id: int, db: Database) -> Preview:
     data, digest, _, _ = inputs(db, job_id)
-    return Preview(input_hash=digest, data=data)
+    return Preview(input_hash=digest, data=data, cached=cached_id(db, job_id, digest) is not None)
 
 
 @router.get("/jobs/{job_id}/evaluations")

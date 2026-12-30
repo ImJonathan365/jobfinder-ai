@@ -94,7 +94,11 @@ class Integration(unittest.TestCase):
     def test_06_resume_versions(self):
         resume_flow.ResumeFlow().test_versions()
 
-    def test_07_disconnect(self):
+    def test_07_batches(self):
+        from tests.batch_flow import BatchFlow
+        BatchFlow().test_batches()
+
+    def test_08_disconnect(self):
         self.stop_bridge()
         with self.assertRaises(ProviderError) as failure:
             self.provider.evaluate_job(EvaluationInput(description="Disconnected", facts=[]), Event(), consent=True)

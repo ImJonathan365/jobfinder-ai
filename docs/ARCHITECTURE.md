@@ -58,6 +58,10 @@ Each feature owns its routes, domain/service logic, schemas, and persistence mod
 
 A user selects one saved job, reviews its reduced input, then explicitly requests assessment. FastAPI checks the revision hash and cache. A single worker persists progress and sends the bounded request through the local bridge. The runner checks the subscription, applies the fixed schema and returns evidence references. FastAPI validates the response, scores it locally and saves the result. Closing the launcher disables new assessments. History remains available.
 
+### Reviewed batches
+
+A manual selection of at most five jobs reserves the same single worker used for individual assessments and CV operations. The browser previews local inputs, then submits hashes and a call cap with explicit consent. Each item rechecks eligibility for processing and cache state before inference. A shared cancellation event stops the active runner operation and subsequent calls. Completed evaluations commit independently. The latest progress is volatile and never resumes on restart. See [batch assessments](AI_INTEGRATION.md#batch-assessments).
+
 ## Search workflow
 
 The diagram includes a future opt-in assessment loop. The current application keeps model requests separate from discovery and scheduling.
@@ -97,7 +101,7 @@ sequenceDiagram
 
 A discovery connector accepts a validated board configuration and search context, returns normalized listing records and fetch diagnostics, and optionally verifies availability. A separate submission capability is required; discovery permission never implies submission permission. Prefer documented endpoints or explicitly permitted feeds; respect terms, robots guidance, retention rules, rate limits, and pagination. Use timeouts, bounded concurrency and backoff; stop on access restrictions, sign-in or anti-bot challenges. Do not bypass them.
 
-On 2026-12-28 the pilot read the public Greenhouse board once in Compose. No credentials or candidate data were used. The [phase 7 review](SOURCES.md) covers four live Lever and Ashby boards and manual Costa Rican sources. Public GET access does not imply authorization to retain or redistribute content.
+On 2026-12-28 the pilot read the public Greenhouse board once in Compose. No credentials or candidate data were used. The [source review](SOURCES.md) covers the expanded catalog and manual Costa Rican sources. The frontend stores only verified board links and settings. The backend continues to validate board tokens and enforce review. Optional title-based filters are local query hints and never affect model evidence. Public GET access does not imply authorization to retain or redistribute content.
 
 The three board adapters share fixed HTTPS endpoints and a bounded transport. It checks public IPs before connecting, pins the chosen address for that connection, validates the TLS hostname, and rejects redirects. The adapter caps each response at 8 MiB and 5,000 postings, requires JSON and checks the reported total when present. HTTP reads have a six-second socket timeout and a twelve-second elapsed-time check during streaming. Requests are sequential with no immediate retry. A rate limit creates a persistent cooldown using Retry-After or a 15-minute fallback. Access denials, redirects and unexpected content types disable the board.
 

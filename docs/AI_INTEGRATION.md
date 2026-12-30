@@ -181,20 +181,20 @@ The same launch session and combined ten-request limit cover [bilingual drafting
 
 ### MVP quota review
 
-Manual and daily searches only collect listings. They do not open the bridge, assess a batch, generate a CV or submit applications. Review one job at a time. Use the latest current evaluation and existing draft before requesting another generation. Editing, compiling, downloading, approval and manual tracking stay local. Changes to the job or confirmed facts may invalidate earlier results. A fresh CV can reuse current requirement excerpts without triggering another assessment.
+Manual and daily searches only collect listings. They do not open the bridge, assess a batch, generate a CV or submit applications. Choose individual assessments or review a manually selected batch. Use the latest current evaluation and existing draft before requesting another generation. Editing, compiling, downloading, approval and manual tracking stay local. Changes to the job or confirmed facts may invalidate earlier results. A fresh CV can reuse current requirement excerpts without triggering another assessment.
 
 The earlier [ten assessments](CODEX_PILOT.md) moved the reported five-hour window from 73% to 77% used. [Two CV drafts](CV_WORKFLOW.md#verification-on-2026-12-29) moved it from 51% to 52% in their own run. These rounded figures include shared activity and cannot predict the cost of the next job. Starting a new bridge does not reset account usage. No subscription calls were needed for phase 6. There is no exact in-app quota meter, unattended inference queue or automatic resume on window reset. Revisit consent, per-run budgets and reliable usage reporting before considering automatic assessments.
 
-### Batch assessment proposal
+### Batch assessments
 
-Design only. No code, background queue or automatic assessment is enabled.
+The approved follow-up uses the existing single-process evaluator. A batch reserves the worker for its entire lifetime. No additional provider, scheduler, queue service or container is involved. Job-level reports remain in PostgreSQL. Only the most recent batch status, identifiers and counters stay in memory. The worker rechecks each selected hash, availability and cache before creating an evaluation. Input hashes cover job and profile revisions, model, prompt and rubric. Changed inputs require another review even if the visible text appears identical.
 
 1. Select up to five jobs in **Jobs**. Exclude closed vacancies and reuse matching successful assessments. Display the remaining call count and let the owner lower the cap. Never attach the batch to scheduled discovery.
-2. Show each exact outbound payload and the confirmed profile evidence. Require explicit consent for that selection and those input hashes only. Allow removing individual postings. Skip changed inputs and require fresh review.
+2. Show each prepared assessment input and the confirmed profile evidence. Require explicit consent for that selection and those input hashes only. Allow removing individual postings. Skip changed inputs and require fresh review.
 3. Use the current worker and isolation boundary. Run one assessment at a time in a manually opened session. Count attempted calls, including failed or cancelled requests, against the batch cap. Never exceed the remaining shared limit of ten requests in eleven minutes. Keep the existing 120-second timeout and subscription checks. Stop on any missing or unsafe quota report, any window at 95% or higher, a rate limit, disconnect or error. No retries, paid fallback or automatic session renewal.
 4. Show completed, reused, skipped and remaining counts. **Cancel batch** prevents the next request and invokes existing process-tree cancellation for the current request. Keep finished results. On restart discard pending work. A later attempt requires new consent. A request already accepted may still consume quota.
 
-The proposed maximum of five is a conservative initial choice. A call count bounds requests and cannot guarantee a percentage of account usage.
+The maximum is five. Setting the cap to zero allows reuse only. The progress bar counts terminal items, including failures and skips. An attempted operation can be counted even if cancellation or the runner prevents actual inference. The remaining account allowance is not available as a reliable per-job estimate. A call count bounds requests and cannot guarantee a percentage of account usage.
 
 ## CLI execution
 
