@@ -24,6 +24,16 @@ artifacts/
 *.pdf
 *.tex
 *.log
+*.jsonl
+logs/
+.npmrc
+.netrc
+.pgpass
+*.pfx
+*.jwk
+*.jks
+*.sqlite*
+*.backup
 __pycache__/
 *.py[cod]
 .venv/

@@ -21,7 +21,7 @@ The application container can serve SPA and API on the same port; route API and 
 
 ## Configuration and security
 
-Run `sh setup.sh` from the repository root before the first start. The script copies the defaults in `.env.example`, sets `APP_UID` to the non-root Linux user ID and generates a random database password in `secrets/db_password`. Compose mounts the file read-only. The UID must be able to read the file because local [file-backed secrets](https://docs.docker.com/compose/how-tos/use-secrets/) retain host permissions. Keep the directory private (0700) and the files owner-only (0600). When overriding `DB_PASSWORD_FILE`, provide an equivalent private file. Preserve these settings and the password when reusing `pgdata`.
+Run `sh setup.sh` from the repository root before the first start. The script copies the defaults in `.env.example`, sets `APP_UID` to the non-root Linux user ID and generates separate random database passwords in `secrets/db_password` and `secrets/test_db_password`. Compose mounts the file read-only. The UID must be able to read the file because local [file-backed secrets](https://docs.docker.com/compose/how-tos/use-secrets/) retain host permissions. Keep the directory private (0700) and the files owner-only (0600). When overriding `DB_PASSWORD_FILE`, provide an equivalent private file. Preserve these settings and the password when reusing `pgdata`.
 
 Accepted Host values are `127.0.0.1:8000` and `localhost:8000`. An Origin header, if present, must match the HTTP origin of that Host. Mutations require the matching Origin, `Content-Type: application/json`, `X-JobFinder-Request: 1` and a declared body size up to 2 MB. The browser supplies the Origin and Content-Length headers automatically.
 
@@ -82,12 +82,12 @@ If readiness fails, inspect `docker compose ps` and the app logs. Check secret o
 
 ## Isolated integration tests
 
-After setup, run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database and CV files on tmpfs. The test build includes pypdf for text extraction. The override starts tests.fixture_app with synthetic Greenhouse, Lever and Ashby adapters. Write tests require both the test database name and the override flag. The application in the normal stack uses the real connectors. The frontend tests and type check run during the image build when frontend inputs change.
+Run `sh setup.sh` once after upgrading to create the test password without replacing the main secret. The test override uses `TEST_DB_PASSWORD_FILE` and must never reuse the main password. Run these commands from the repository root with a separate Compose project name. The override uses [Compose merge tags](https://docs.docker.com/reference/compose-file/merge/) tested with Compose 5.8.1, removes the host port and puts the test database and CV files on tmpfs. The test build includes pypdf for text extraction. The override starts tests.fixture_app with synthetic Greenhouse, Lever and Ashby adapters. Write tests require both the test database name and the override flag. The application in the normal stack uses the real connectors. The frontend tests and type check run during the image build when frontend inputs change.
 
 ```sh
-docker compose -p jobfinder-phase7-test -f compose.yaml -f compose.test.yaml up -d --build --wait
-docker compose -p jobfinder-phase7-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
-docker compose -p jobfinder-phase7-test -f compose.yaml -f compose.test.yaml down
+docker compose -p jobfinder-phase8-test -f compose.yaml -f compose.test.yaml up -d --build --wait
+docker compose -p jobfinder-phase8-test -f compose.yaml -f compose.test.yaml exec -T app python -m unittest discover -s tests -v
+docker compose -p jobfinder-phase8-test -f compose.yaml -f compose.test.yaml down
 ```
 
 ## PostgreSQL and artifact backups

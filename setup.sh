@@ -9,7 +9,9 @@ if [ ! -f .env ]; then
     sed "s/^APP_UID=.*/APP_UID=$(id -u)/" .env.example > .env
 fi
 mkdir -p secrets
-if [ ! -e secrets/db_password ]; then
-    od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > secrets/db_password
-fi
-test -s secrets/db_password || { echo "Empty database password file." >&2; exit 1; }
+for file in secrets/db_password secrets/test_db_password; do
+    if [ ! -e "$file" ]; then
+        od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$file"
+    fi
+    test -s "$file" || { echo "Empty database password file." >&2; exit 1; }
+done
