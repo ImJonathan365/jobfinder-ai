@@ -4,7 +4,7 @@
 
 Use Docker Engine 28+ and the Compose plugin on Linux. No Python, Node, LaTeX, PostgreSQL, or Codex installation on the host is required.
 
-The MVP uses Compose for `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. The optional assessment runner uses rootless Podman. The x86-64 image includes Tectonic and pre-cached layout resources.
+The application uses Docker Compose for `app` and `db`. The multi-stage Dockerfile builds the SPA using Node 24.24.0 and installs the backend in a Python 3.13.18 virtual environment. It runs the frontend tests and type checks during the build. It uses `npm ci` with `frontend/package-lock.json` and `uv sync --locked` with `backend/uv.lock`. PostgreSQL 17.12 uses the named `pgdata` volume and an internal network shared only with the app. APScheduler 3.11.4 runs inside the single Uvicorn worker. The optional assessment runner uses rootless Podman. The x86-64 image includes Tectonic and pre-cached layout resources.
 
 | Service | Purpose | Host ports | Data |
 | --- | --- | --- | --- |
@@ -123,6 +123,21 @@ sh jobfinder.sh stop
 ```
 
 Check the restored UI, profile, job, assessment, CV preview, both downloads and application events. Compare file digests with known originals. The subshell leaves the recovered project running but restores the original shell environment. Use `docker compose -p RECOVERY_PROJECT down` with the printed name to stop the recovery stack before `sh jobfinder.sh start` on the original. Keep using the recovered project name explicitly if continuing from it. Never restore into a partially populated database. See the [MVP recovery drill](MVP_VERIFICATION.md).
+
+## Rootless Podman compatibility and rollback
+
+Keep Docker 29.10.2 with Compose 5.8.1 for the application and PostgreSQL. Keep Podman 6.2.1 rootless for Codex. The [Podman Compose wrapper](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) selected the installed Docker Compose provider. The lab used a temporary owner-only [Podman service socket](https://docs.podman.io/en/latest/markdown/podman-system-service.1.html). Neither engine socket was mounted in the application, database or runner. Never expose the engine API over TCP.
+
+**Build blocker.** In the isolated experiment the provider automatically started a [BuildKit container](https://docs.docker.com/build/builders/drivers/docker-container/) with `Privileged=true` inside rootless Podman. The helper was stopped and removed after inspection. Its state volume was retained. Do not repeat this build path. No host security setting changed. A compliant single-engine build has not been demonstrated.
+
+**Runtime results.** The lab loaded prebuilt local Docker images into Podman and used an isolated project with build disabled, pull disabled, separate named volumes and only loopback port 18008. The default file secret was unreadable by the remapped application UID. The test used a separate 0600 copy of a synthetic secret owned by UID 1000 inside the rootless namespace. Do not make the production password world-readable or change its ownership. The application had zero effective capabilities, no-new-privileges, seccomp, a read-only root filesystem and a 512 MiB limit. The database network was internal. Both health checks passed. The pre-migration lab passed 56 backend and eight simulated bridge tests, including Tectonic PDF generation. Restart and a restore to a second project preserved table counts and file digests. The extra secret handling and unresolved build path outweigh the benefit of consolidating engines.
+
+**Conditional migration procedure.** This is a plan only. Obtain approval before changing the main runtime.
+
+1. Verify a non-privileged native build and compatible Compose provider in a fresh rootless project. Resolve private secret ownership and validate the current schema, isolation probes, PDF compilation, localhost binding, resource limits and recovery drill. Keep the authentication volume attached only to the runner.
+2. Stop the AI session, pause scheduling, finish writes and take a matched backup as above. Verify checksums. Stop the Docker project without deleting volumes.
+3. Restore into new empty rootless volumes using the same PostgreSQL major version and application revision. Use the restore steps above with a verified provider and independent secret. Keep the old project stopped. Compare records, files and health before switching localhost traffic or enabling schedules.
+4. For rollback, stop the trial services, preserve any new data and return to the original Docker project with `sh jobfinder.sh start`. If the target accepted writes, reconcile them from a fresh backup before resuming work. Never share a live PostgreSQL data directory between engines.
 
 ## Verified references
 
