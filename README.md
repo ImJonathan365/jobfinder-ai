@@ -115,6 +115,7 @@ See [Deployment](docs/DEPLOYMENT.md) for health checks, migration behavior, back
 
 ## Documentation
 
+- [Technical review](docs/TECHNICAL_REVIEW.md) covers final checks, security findings and conditional release limits.
 - [Architecture](docs/ARCHITECTURE.md): boundaries, workflows, and source feasibility.
 - [Requirements](docs/REQUIREMENTS.md): functional and quality requirements.
 - [Database](docs/DATABASE.md): proposed PostgreSQL schema and relationships.

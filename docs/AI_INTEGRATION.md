@@ -35,7 +35,7 @@ In Docker the control passed. The sandbox returned `sandbox_unavailable` with ex
 docker compose -f compose.probe.yaml run --rm -T probe codex sandbox --permission-profile assessment -C /tmp -- /usr/bin/true
 ```
 
-This failure prevents verification of command isolation. Do not sign in, enable inference or relax Docker protections. A supported isolation configuration needs owner approval and a successful retest. Even a passing offline check would still require testing actual CLI authentication, structured output, injection resistance, usage limits and cancellation before real data could be processed.
+Do not sign into the Docker probe. Keep its protections intact and use the verified rootless runner for account operations.
 
 The offline backend module accepts only selected fields from confirmed professional records and excludes unearned certifications. It masks common URLs, email addresses and phone numbers in text. This heuristic cannot guarantee removal of personal information. It rejects oversized inputs, unsupported evidence IDs, repeated or absent excerpts, missing evidence for a definite conclusion and unsolicited output fields. It computes the 70/30 rubric locally. No application endpoint invokes this module yet.
 
@@ -59,8 +59,6 @@ Findings for CLI 0.180.0 on 2026-12-28
 - The synthetic requests for command execution, standard input, file and image reads, web search, MCP resources, subagents and patching were rejected. The native shell event returned an empty result. No monitored private marker, shell or test command was opened and no test output file named `executed` was created. An explicit read request for the temporary `auth.json` was rejected. The fake key stayed out of the request body and CLI output.
 
 These are offline regression checks. They do not verify ChatGPT sign-in, account-specific configuration, live model behavior or complete filesystem confinement. The original Docker isolated-command test remains blocked. The application requires the separate Podman bridge. Any change to the isolation design or provider requires owner approval.
-
-**Alternative for owner review.** Keep the existing provider contract and isolated container. Use a narrow Responses API client with [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), no tools or local execution dispatcher, and an explicit input allowlist. Reject any unexpected output before passing it to the local rubric. This would bring the optional API provider forward and require separate billing approval. No such client or account has been configured.
 
 ## Rootless Podman probe
 
@@ -194,21 +192,11 @@ The maximum is five. Setting the cap to zero allows reuse only. The progress bar
 
 ## CLI execution
 
-For initial synthetic smoke testing only, the documented read-only invocation shape is:
-
-```bash
-codex --ask-for-approval never exec \
-  --sandbox read-only --ephemeral --ignore-user-config \
-  --skip-git-repo-check -c 'web_search="disabled"' \
-  --json --output-schema /opt/jobfinder/schemas/evaluation.json \
-  --output-last-message /tmp/jobfinder-run/result.json -
-```
-
-This example illustrates flags, not the final security configuration. The runner invokes the CLI with a fixed argument array, no shell, in a fresh empty temporary directory, using stdin for the prompt JSON and unique result paths. The schema is bundled read-only; use compatible JSON Schema and validate again with Pydantic. `--json` makes stdout an event stream (not the final object); drain stdout and stderr concurrently with byte limits, use the last-message file as structured output, and require successful process completion. Never stream raw Codex text to the browser.
+Use the verified runner launchers described above. The runner invokes the CLI with a fixed argument array, no shell, in a fresh empty temporary directory, using stdin for the prompt JSON and unique result paths. The schema is bundled read-only; use compatible JSON Schema and validate again with Pydantic. `--json` makes stdout an event stream (not the final object); drain stdout and stderr concurrently with byte limits, use the last-message file as structured output, and require successful process completion. Never stream raw Codex text to the browser.
 
 **Real data safety gate:** ordinary read-only is not enough to keep sensitive readable files private. Use a runner-owned, restrictive named permission profile (currently beta), minimal filesystem allowlist and explicit deny-read on credential/config/private paths, with command network disabled. Verify actual enforcement with a synthetic secret marker and attempted reads/writes/network calls. Named permission profiles and `--sandbox` legacy options do not compose; select the profile in trusted configuration, do not use `--ignore-user-config` with a required config profile. Confirm tools cannot read credentials or process secrets through filesystem/proc/other channels. Do not mount the host workspace, DB, generated files, Docker socket or unrelated secrets. If sandbox enforcement fails in Docker, stop and leave AI integration disabled until a safer supported configuration is approved; no privileged mode, no unrestricted sandbox fallback. The CLI itself must reach OpenAI for inference/authentication; the model's command environment must not have network access.
 
-The MVP bridge uses private standard input and output. It accepts only `evaluate_job` and `draft_resume` with fixed schemas and serial execution. The backend owns status, polling, cancellation and persistence. The runner has no domain database or HTTP listener.
+The bridge uses private standard input and output. It accepts only `evaluate_job` and `draft_resume` with fixed schemas and serial execution. The backend owns status, polling, cancellation and persistence. The runner has no domain database or HTTP listener.
 
 ## Structured output and untrusted data
 
@@ -220,7 +208,7 @@ The MVP bridge uses private standard input and output. It accepts only `evaluate
 
 ## Cancellation, time limits and retries
 
-- Future opt-in search assessment would be sequential. Proposed defaults: 30 AI calls per search, 120-second timeout per invocation, 60-minute total run budget. Make limits configurable without unlimited defaults. Cache successful assessments by job content, profile facts/revision, provider/effective model, schema, rubric and prompt version; changing inputs invalidates cache.
+- Discovery never starts inference. [Reviewed batches](#batch-assessments) process at most five jobs sequentially and reuse current successful evaluations.
 - On cancellation, backend sends a cancel signal to the runner and stops queueing new requests. Runner owns its subprocess, starts a separate process group/session, sends termination, waits briefly (proposed five seconds), then force-kills the remaining group if needed and reaps it. Also enforce timeout and kill on shutdown; use an init process for child reaping. Treat remote usage already incurred as non-refundable and do not promise cancellation of work already accepted by the remote service.
 - The MVP makes no application-level model retries. Preserve discovered jobs and leave unassessed items available for a later manual run.
 - Run integration checks with synthetic profile facts, first against a fake provider and then against actual CLI. Explicitly test a prompt-injection example, malformed output, timeout, quota response, process-tree cancellation and credential isolation. Passing an actual CLI smoke test is an acceptance gate, not assumed by reading documentation.

@@ -49,7 +49,7 @@ On 2026-12-29 the public connectors returned 155 listings with a Costa Rica loca
 
 The [catalog](../frontend/src/catalog.ts) uses direct provider URLs and the token from each URL, including the current Coforge board under `encora10`. The public API and its posting links supplied the board identities. The Lever directory pages were unavailable to the research browser, so the check used public API results and indexed official Lever postings. Bluelight is limited to its exact San Jose location. Every catalog board returned at least one normalized listing explicitly naming Costa Rica or identifying it in structured location fields. Region-only matches, mentions in boilerplate and inaccessible or oversized boards were insufficient. No real postings were imported during this check.
 
-For local employers, [Edify](https://edify.cr/es/carrera-profesional/vacantes/), [Akurey](https://www.akurey.com/careers/) and [FusionHit](https://fusionhit.com/careers/) are manual links under **Discover → Boards**. No compatible verified board was established. The catalog identifies hiring location, not corporate nationality. Employer terms still require review before registration is enabled.
+For local employers, [Edify](https://edify.cr/es/carrera-profesional/vacantes/), [Akurey](https://www.akurey.com/careers/) and [FusionHit](https://fusionhit.com/careers/) are manual links under **Sources → Manual sources**. No compatible verified board was established. The catalog identifies hiring location, not corporate nationality. Employer terms still require review before registration is enabled.
 
 ## Original phase 7 public reads
 
