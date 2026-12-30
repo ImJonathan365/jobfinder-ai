@@ -4,6 +4,52 @@ A personal, local-first job search assistant for Costa Rica.
 
 **JobFinder AI** runs locally with React, FastAPI, PostgreSQL, Alembic, APScheduler and Tectonic. Only explicitly reviewed assessment and CV requests go to OpenAI. Local editing, rendering, downloads and job search work with the [bridge disconnected](http://localhost:8000/api/v1/ai/status).
 
+## Install and start
+
+Use x86-64 Linux, Git, Bash and a working local [Docker Engine](https://docs.docker.com/engine/install/) 28+ with the [Compose plugin](https://docs.docker.com/compose/install/linux/). The verified versions are Engine 29.10.2 and Compose 5.8.1. Run the project as your regular user. You need access to Docker, free loopback port 8000 and internet access for the initial image build, including Tectonic resources. Python, Node, PostgreSQL and TeX run inside containers.
+
+```bash
+git clone https://github.com/ImJonathan365/jobfinder-ai.git
+cd jobfinder-ai
+docker version
+docker compose version
+sh setup.sh
+docker compose config --quiet
+sh jobfinder.sh start
+sh jobfinder.sh status
+```
+
+Open [JobFinder AI](http://localhost:8000) or [127.0.0.1](http://127.0.0.1:8000). Both services should be healthy. The bridge starts disconnected. Times use Costa Rica local time. A new database has an empty job board and no active sources. Start in **Profile**, then add boards in **Sources** or import an individual job in **Jobs**. The interface is for a single user on this computer.
+
+### Local configuration
+
+Setup creates a private `.env` from [the example](.env.example) and two separate random passwords under `secrets/` only when missing. Keep directories private (0700) and files owner-only (0600). Run all commands from the repository root and keep the original checkout directory name because Compose uses the project name to locate the data volumes.
+
+| Setting | When to change it |
+| --- | --- |
+| `APP_UID` | Setup sets it to the current non-root user ID. The app must be able to read its mounted secret. |
+| `POSTGRES_USER`, `POSTGRES_DB` | Set before initializing a new database. Preserve the values on later starts. |
+| `DB_PASSWORD_FILE` | Defaults to `./secrets/db_password`. Replacing this file does not change an initialized database password. |
+| `TEST_DB_PASSWORD_FILE` | Defaults to `./secrets/test_db_password`. Keep it separate from the regular database secret. |
+
+If overriding file paths, provide the private files yourself before the first start. Never put a password, API key or Codex session in Git. If your machine uses mise, inspect active versions with `mise ls --current`. No host project runtimes are required.
+
+### Optional Codex setup
+
+Search, manual tracking and editing existing CVs work without Codex. For new assessments and drafts, use [rootless Podman](https://podman.io/docs/installation) with cgroups v2, user namespaces and pasta support. Podman 6.2.1 was verified. Leave Compose on Docker. Check that `podman info --format '{{.Host.Security.Rootless}}'` returns `true`. Build and test the runner separately in Bash.
+
+```bash
+(
+  set -eo pipefail
+  docker compose -f compose.probe.yaml build probe
+  docker image save jobfinder-probe-probe:latest | podman --remote=false load
+  sh scripts/probe-podman.sh
+  sh scripts/codex-account.sh verify
+)
+```
+
+If any check fails, keep the runner disconnected and review [isolation requirements](docs/AI_INTEGRATION.md#rootless-podman-probe). After passing, review [eligibility, permissions and device authentication](docs/AI_INTEGRATION.md#personal-sign-in). For an authorized first sign-in, run `sh scripts/codex-account.sh login` personally in a private terminal. Check an existing session with `sh scripts/codex-account.sh status`. Keep the session in Podman. Start the optional [bridge](#assess-a-job-with-your-codex-subscription) only when needed.
+
 ## Available now
 
 - **Jobs** opens the job board. Select **Import job**, paste the original public HTTPS posting link and its text, then enter the title and employer. The app does not visit the link. Reimporting the same listing updates it and preserves tracking status and the first link. Open a job title to change its local status. Availability stays unknown until independently verified.
@@ -87,31 +133,32 @@ The initial product is for one person on one computer. It is not a SaaS platform
 | CV | Jinja2 3.1.6, LaTeX, Tectonic 0.17.0, browser PDF viewer |
 | Runtime | Docker Compose for the application and database, rootless Podman for the isolated Codex runner |
 
-All dependencies run in containers. Use Docker Engine 28+ with the Compose plugin on x86-64 Linux. The application publishes one loopback port. There are no user accounts.
+## Operation and maintenance
 
-## Quick start
+| Task | Command |
+| --- | --- |
+| Start or resume | `sh jobfinder.sh start` |
+| Inspect services and AI connection | `sh jobfinder.sh status` |
+| Start Codex in a second terminal | `sh jobfinder.sh ai` |
+| Disconnect Codex | Press Ctrl+C in that terminal |
+| Check schema | `docker compose exec -T app alembic current` |
+| Run read-only checks | `docker compose exec -T app python -m unittest discover -s tests -p test_foundation.py -v` |
+| Inspect recent logs locally | `docker compose logs --tail=80 app` |
+| Create a matched backup | `sh jobfinder.sh backup` |
+| Stop and retain data | `sh jobfinder.sh stop` |
 
-From the repository root as your regular user, run
+Before a backup, finish active work and disconnect Codex. Leave both services running. The backup briefly stops application writes and restarts the app. Keep the dump, CV archive and checksums together in private storage outside the checkout. Preserve `.env` and the secrets separately. Codex authentication stays in its dedicated Podman volume. Follow the [fresh-project recovery procedure](docs/DEPLOYMENT.md#restore-to-a-fresh-project) to restore or test a backup.
 
-```sh
-sh jobfinder.sh start
-sh jobfinder.sh status
-```
+For updates, verify a backup first. Review incoming changes, use `git pull --ff-only` on a clean branch and run `docker compose up -d --build --wait`. Startup applies Alembic migrations. Repeat the status, schema and read-only checks. Rebuild and test the optional runner after runner changes. If readiness fails, inspect local logs and secret ownership. Preserve the volumes while investigating.
 
-Open [JobFinder AI](http://127.0.0.1:8000) or [localhost](http://localhost:8000). Times use Costa Rica local time. The initial job board is empty. No source access, AI account or TeX installation is needed.
+See the [isolated integration suite](docs/DEPLOYMENT.md#isolated-integration-tests), [offline Codex tests](docs/AI_INTEGRATION.md#offline-bridge) and [Debian maintenance review](docs/DEBIAN_ADVISORIES.md). Use only synthetic data in test projects.
 
-Setup creates a private `.env` and `secrets/db_password` only if missing. Keep them with the database. PostgreSQL reads its initial password during volume initialization. Replacing the file later will break authentication.
+## Uninstall safely
 
-Check the running stack without changing your records. See [isolated integration tests](docs/DEPLOYMENT.md#isolated-integration-tests) for the full suite.
-
-```sh
-docker compose exec -T app python -m unittest discover -s tests -p test_foundation.py -v
-docker compose exec -T app alembic current
-```
-
-Press Ctrl+C in the optional AI terminal to disconnect. Run `sh jobfinder.sh backup` while both services are running for a private database and CV archive. Use `sh jobfinder.sh stop` to stop and `sh jobfinder.sh start` to resume. After code changes run `docker compose up -d --build --wait` to rebuild and migrate.
-
-See [Deployment](docs/DEPLOYMENT.md) for health checks, migration behavior, backups, rebuilding, and safe cleanup.
+1. Disconnect the AI terminal with Ctrl+C. Back up the running stack and verify a restore before retiring the installation.
+2. From the original checkout, run `docker compose down`. Verify removal with `docker compose ps -a`. The project services and networks are removed. The database, CVs, local configuration, backups, images and Podman authentication remain available for recovery.
+3. Check `podman ps -a` for a remaining runner. Inspect `docker volume ls` and `podman volume ls` separately. Do not delete the checkout while it contains the only copies of private configuration or backups.
+4. For permanent data removal, see [the destructive reset procedure](docs/DEPLOYMENT.md#local-commands). It requires separate approval. Revoke the dedicated Codex session through the official account controls before retiring its store. Remove only verified project resources. Keep unrelated containers, images, volumes and shared engines intact.
 
 ## Documentation
 

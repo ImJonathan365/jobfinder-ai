@@ -4,7 +4,27 @@
 
 Implement vertical slices in order. Each phase must boot through Docker Compose, have tests and user-visible validation before proceeding. Use practical acceptance criteria rather than a large up-front framework. No code is authorized by this design document.
 
-**Current status (2026-12-29).** Phases 1–7 and the catalog, filters and batches are approved. Phase 8 includes a working Sources directory and local submission review at `0008_submission_review`. External release is blocked by the absence of an authorized adapter. No model, scheduled task or user preference can submit a real application. The [technical review](TECHNICAL_REVIEW.md) records verification and remaining limits. Phase 9 requires a separate decision.
+## Version 1.0.0 scope
+
+The owner approved technical closure on 2026-12-29. The current migration is `0008_submission_review`. GitHub publication and tagging remain separate release actions.
+
+| Scope | Delivered |
+| --- | --- |
+| Phases 1–3 | Local Docker Compose stack, health checks, profile revisions, manual import, deduplication and scheduled discovery with cancellation. |
+| Phases 4–5 | Isolated CodexProvider, reviewed assessments, evidence and scoring, English and Spanish CV drafts, editing, versioning, PDF and LaTeX downloads. |
+| Phase 6 | Manual application tracking and history, matched backups and verified recovery. |
+| Phase 7 and approved improvements | Greenhouse, Lever and Ashby, 34 catalog entries, job filters and consented batches of up to five jobs, one inference at a time. |
+| Phase 8 local controls | Sources directory with manual links and search counts, employer consent, global switch, revocation, mandatory evidence, CV integrity, declaration checks, reservation and review history. |
+
+### Remaining limits
+
+- External submission has **no authorized adapter**. The switches default off. Review stays local and the owner applies directly. A future integration must satisfy every release gate below.
+- Discovery runs only against explicitly enabled boards. Manual links have no automated collection. Neither search nor scheduling initiates inference. Subscription usage is limited by the account and requires the separate bridge.
+- Keep Docker Compose for the application and PostgreSQL and rootless Podman for Codex. The [single-engine trial](DEPLOYMENT.md#rootless-podman-compatibility-and-rollback) did not meet build security requirements.
+- Review [Debian advisories](DEBIAN_ADVISORIES.md) before publishing and during maintenance. See [technical verification](TECHNICAL_REVIEW.md) for test coverage and cleanup.
+- Phase 9 is optional and outside the approved release scope.
+
+## Verification history
 
 **Phase 1 verification (2026-12-28).** The Compose build passed three frontend tests and the TypeScript check. Five integration tests passed against PostgreSQL. An empty database migrated to `0001_foundation` and retained the same cluster ID and revision row after `down` and a rebuild. Both services became healthy, with only `127.0.0.1:8000` published. Stopping PostgreSQL returned 503 from readiness while liveness stayed at 200. Restarting the database restored readiness. The compiled UI loaded and refreshed against both endpoints in a temporary jsdom container.
 
@@ -29,6 +49,8 @@ The [two live synthetic drafts](CV_WORKFLOW.md#verification-on-2026-12-29) each 
 **Approved follow-up before phase 8 (2026-12-29).** The [employer catalog](SOURCES.md#employer-catalog) includes 34 boards returning 155 Costa Rica matches in the public read check. The local job board offers optional mode, location, area and experience filters with unknown details included by default. The [batch workflow](AI_INTEGRATION.md#batch-assessments) accepts up to five reviewed jobs and serializes assessment and CV work through the existing worker. There is no database migration or new service.
 
 Verification passed 56 backend tests, seven frontend tests, eight offline bridge tests, the TypeScript build and five read-only checks on the regular stack. Chromium 159 covered board activation, a synthetic search, a remote location label, filtering, consent, progress, score refresh, cache reuse and cancellation. A second run restarted only the test app during a three-job batch. The first result persisted, the second was cancelled and the third was never sent. No live model request or automatic application was made.
+
+## Acceptance criteria
 
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
