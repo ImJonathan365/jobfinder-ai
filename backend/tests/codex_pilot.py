@@ -11,7 +11,7 @@ from select import select
 
 from app.ai.assessment import EvaluationInput, Evidence
 from app.ai.bridge import receive, send
-from tests.ollama_benchmark import CASES, FACTS, IDS, grade
+from tests.assessment_benchmark import CASES, FACTS, IDS, grade
 
 
 def log(**fields):

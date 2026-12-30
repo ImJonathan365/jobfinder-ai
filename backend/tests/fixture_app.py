@@ -11,7 +11,7 @@ from app.ai.assessment import Evidence, EvaluationInput, assess
 from app.ai.codex import CodexProvider, ProviderError
 from app.main import app
 from app.sources import boards, greenhouse
-from tests.ollama_cases import CASES, FACTS
+from tests.assessment_cases import CASES, FACTS
 
 if os.environ.get("POSTGRES_DB") != "jobfinder_tests" or os.environ.get("JOBFINDER_TEST_FIXTURES") != "1":
     raise RuntimeError("Fixture server requires the isolated test database.")

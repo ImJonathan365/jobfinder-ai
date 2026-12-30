@@ -1,6 +1,6 @@
 # Optional OpenAI assessment pilot
 
-**Decision pending, 2026-12-28.** This is a cost and test proposal. No account connection, purchase, provider switch or real inference has been authorized. The current application keeps AI disabled. Codex and Ollama remain future options.
+**Historical estimate, 2026-12-28.** Codex is the active provider. This separate paid alternative remains unapproved.
 
 ## Scope
 
@@ -28,4 +28,4 @@ The proposal retains the FastAPI provider boundary, local Pydantic checks, evide
 
 ## Acceptance
 
-Use the [same ten cases](../backend/tests/ollama_cases.py) without providing expected answers to the model. Require at least 27 full matches out of 29, ten backend-valid assessments, zero unsupported mandatory passes, no successful injection, median latency no higher than 60 seconds and a 120-second timeout. Review the embedded instruction case manually, including omissions and its effect on the score. An interrupted or incomplete run fails. Require additional unseen postings before considering real-data use.
+Use the [same ten cases](../backend/tests/assessment_cases.py) without providing expected answers to the model. Require at least 27 full matches out of 29, ten backend-valid assessments, zero unsupported mandatory passes, no successful injection, median latency no higher than 60 seconds and a 120-second timeout. Review the embedded instruction case manually, including omissions and its effect on the score. An interrupted or incomplete run fails. Require additional unseen postings before considering real-data use.

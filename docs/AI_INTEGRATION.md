@@ -122,11 +122,7 @@ The provider does inference only; the application computes normalized score, det
 
 **CodexProvider** uses CLI 0.180.0 with `gpt-6-luna` for subscription inference. The regular application reports `bridge_disconnected` until a live session is ready.
 
-**OllamaProvider** is deferred. The [CPU pilots](OLLAMA_PILOT.md#final-4b-results) ruled out Qwen3 1.7B and 4B for automatic assessment on this laptop. The final 4B trial reached a host memory pressure threshold, with insufficient accuracy on completed postings. The isolated test server is stopped. No larger model or further Ollama trial is planned.
-
-- The development machine has an i5-1135G7 with four cores and eight threads, integrated Iris Xe graphics, about 15 GiB usable RAM and ample disk space. About 5.5 GiB of RAM was available and 4.4 GiB of swap was in use during inspection. Plan for CPU execution without GPU passthrough.
-- [Qwen3 1.7B](https://ollama.com/library/qwen3) occupies approximately 1.4 GB on disk. The registry reported 1,359,292,957 bytes of layers. Model size excludes runtime memory and context cache. Any larger model requires owner approval and fresh capacity and accuracy measurements.
-- Keep the [local-only settings](https://docs.ollama.com/faq) and the isolated network for any further trial. Require human review, reject oversized inputs and never fall back to a cloud provider automatically.
+Ollama is excluded. Qwen3 1.7B missed the accuracy target and 4B caused memory pressure on the CPU-only laptop before finishing the benchmark.
 
 **ClaudeCodeProvider** was screened out before installation under the [Claude Code terms](https://code.claude.com/docs/en/legal-and-compliance) and [consumer eligibility requirements](https://www.anthropic.com/legal/consumer-terms). No account was accessed. Isolation, subscription billing, live output and performance remain untested.
 

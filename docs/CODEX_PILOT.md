@@ -1,6 +1,6 @@
 # Codex subscription pilot
 
-On 2026-12-29 the owner-authorized trial ran one sequential pass through the ten [synthetic postings](../backend/tests/ollama_cases.py) with the same six facts. Only the posting text and facts went into the prompt. The runner assigned short fact aliases and restored IDs before validation. The shared benchmark checked unique source matches, category, status and exact evidence together. The backend independently verified the output and calculated the 70/30 score.
+On 2026-12-29 the owner-authorized trial ran one sequential pass through the ten [synthetic postings](../backend/tests/assessment_cases.py) with the same six facts. Only the posting text and facts went into the prompt. The runner assigned short fact aliases and restored IDs before validation. The shared benchmark checked unique source matches, category, status and exact evidence together. The backend independently verified the output and calculated the 70/30 score.
 
 The pinned CLI 0.180.0 reported GPT-6 Luna in the account catalog. The earlier offline model GPT-5.5 was absent. The restricted metadata omits the bundled code-only setting, with Code Mode, shell, web, plugins and MCP disabled. A real tool event rejects the assessment. Before inference, the isolated runner verified restricted TLS, credential isolation and sandbox controls. No account keys or raw CLI transcripts are stored here.
 

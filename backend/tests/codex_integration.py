@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from app.ai.assessment import EvaluationInput
 from app.ai.bridge import ADDRESS
 from app.ai.codex import CodexProvider, ProviderError
-from tests.ollama_cases import CASES
+from tests.assessment_cases import CASES
 from tests import evaluation_flow, resume_flow
 
 
