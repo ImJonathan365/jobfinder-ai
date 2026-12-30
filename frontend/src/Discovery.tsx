@@ -1,14 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, label, message, type Page } from './api'
+import { catalog } from './catalog'
 import { Options, Pagination } from './common'
 
 const hosts = { greenhouse: 'job-boards.greenhouse.io', lever: 'jobs.lever.co', ashby: 'jobs.ashbyhq.com' }
-const examples = [
-  { employer: 'Bluelight Consulting', type: 'lever', token: 'bluelightconsulting', location: 'San Jose, Costa Rica' },
-  { employer: 'Latin Top Jobs Group', type: 'lever', token: 'ltjgroup' },
-  { employer: 'JBS Dev', type: 'ashby', token: 'jbs-dev' },
-  { employer: 'SimSpace', type: 'ashby', token: 'simspace-corporation' },
-] as const
 
 type Board = {
   connector_type: keyof typeof hosts, lever_location: string | null,
@@ -87,6 +82,8 @@ function Progress({ run }: { run: Run }) {
 }
 
 function Boards() {
+  const [choice, setChoice] = useState('')
+  const selected = catalog.find(entry => entry.url === choice)
   const [kind, setKind] = useState<keyof typeof hosts>('greenhouse')
   const [employer, setEmployer] = useState('')
   const [token, setToken] = useState('')
@@ -107,7 +104,8 @@ function Boards() {
     try {
       await api('/sources' + path, method, body)
       review?.reset()
-      if (!path) { setToken(''); setEmployer(''); setLocation('') }
+      if (review) await api('/sources' + path.replace('/check', ''), 'PATCH', { enabled: true })
+      if (!path) { setToken(''); setEmployer(''); setLocation(''); setChoice('') }
     } catch (err) { setError(message(err)) }
     finally { await load(path ? page?.offset : 0); setBusy(false) }
   }
@@ -122,16 +120,27 @@ function Boards() {
 
   return <section className="panel">
     <h2 className="subheading">Employer boards</h2>
-    <p className="subtitle">Start with an employer where Costa Rica roles were found, or enter another board.
-      Examples only fill the form. Availability changes and new boards start disabled.</p>
-    <div className="mt-4 flex flex-wrap gap-2">
-      {examples.map(example => <button key={example.token} className="secondary" disabled={busy} onClick={() => {
-        setKind(example.type); setEmployer(example.employer); setToken(example.token)
-        setLocation('location' in example ? example.location : '')
-      }}>{example.employer}</button>)}
+    <p className="subtitle">These {catalog.length} boards listed Costa Rica roles on Dec 29, 2026. Openings change.
+      Adding a board saves it locally, disabled until you review access.</p>
+    <div className="mt-4 flex flex-wrap items-end gap-4">
+      <label className="field min-w-0 grow">Employer catalog
+        <select value={choice} disabled={busy} onChange={e => {
+          const board = catalog.find(entry => entry.url === e.target.value)
+          setChoice(e.target.value)
+          setKind(board?.kind ?? 'greenhouse'); setEmployer(board?.employer ?? '')
+          setToken(board?.token ?? ''); setLocation(board?.location ?? '')
+        }}>
+          <option value="">Choose an employer or enter a custom board</option>
+          {catalog.map(entry => <option key={entry.url} value={entry.url}>
+            {entry.employer} · {label(entry.kind)}
+          </option>)}
+        </select>
+      </label>
+      {selected && <a className="secondary" target="_blank" rel="noopener noreferrer" href={selected.url}>Official board</a>}
     </div>
     <form onSubmit={add} className="my-6">
-      <fieldset disabled={busy} className="grid items-end gap-3 sm:grid-cols-2">
+      {selected && <p className="subtitle">{label(kind)} · {token}{location && ' · ' + location}</p>}
+      {!selected && <fieldset disabled={busy} className="grid items-end gap-3 sm:grid-cols-2">
         <label className="field">Source
           <select name="connector_type" value={kind} onChange={e => {
             setKind(e.target.value as keyof typeof hosts); setToken(''); setLocation('')
@@ -148,7 +157,7 @@ function Boards() {
           <input name="lever_location" maxLength={120} value={location} onChange={e => setLocation(e.target.value)} />
           <span className="text-xs text-muted">Limits this board to one published location label.</span>
         </label>}
-      </fieldset>
+      </fieldset>}
       <button className="primary mt-4" disabled={busy}>Add board</button>
     </form>
     {error && <p role="alert">{error}</p>}
@@ -167,7 +176,7 @@ function Boards() {
       {board.last_error && <p className="subtitle">{reason(board.last_error)}
         {board.retry_after && ' Retry after ' + when(board.retry_after) + ' (Costa Rica).'}
       </p>}
-      {!board.enabled && <form className="mt-4 flex flex-wrap items-center gap-3" onSubmit={event => {
+      {!board.enabled && board.access_status !== 'verified' && <form className="mt-4 flex flex-wrap items-center gap-3" onSubmit={event => {
         event.preventDefault()
         void update('/' + board.id + '/check', 'POST', { reviewed: true }, event.currentTarget)
       }}>
@@ -175,7 +184,7 @@ function Boards() {
           <input type="checkbox" name="reviewed" required />
           I reviewed this board’s terms and confirmed automated reads and local storage are permitted.
         </label>
-        <button disabled={busy} className="secondary">Check board</button>
+        <button disabled={busy} className="secondary">Check and enable</button>
       </form>}
     </article>)}
     {page && <Pagination data={page} change={load} />}
@@ -187,7 +196,8 @@ function Boards() {
         {Object.entries({
           'Brete / ANE': 'https://www.brete.cr/', 'Civil Service': 'https://www.dgsc.go.cr/ingreso.html',
           PIEP: 'https://piep.dgsc.go.cr/PuestosVacantes', UCR: 'https://rh.ucr.ac.cr/concursos-externos/',
-          'Grupo ICE': 'https://empleos.grupoice.com/',
+          'Grupo ICE': 'https://empleos.grupoice.com/', Edify: 'https://edify.cr/es/carrera-profesional/vacantes/',
+          Akurey: 'https://www.akurey.com/careers/', FusionHit: 'https://fusionhit.com/careers/',
         }).map(([name, href]) => <a key={name} className="link" target="_blank" rel="noopener noreferrer" href={href}>{name}</a>)}
       </div>
     </details>

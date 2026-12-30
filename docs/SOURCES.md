@@ -2,7 +2,52 @@
 
 Reviewed on 2026-12-29 for personal discovery. Each connector reads public listings for a selected employer. There is no national index, arbitrary URL fetcher, authenticated portal session or submission operation. No board is enabled by default. Search sends no profile data and starts no model operation.
 
-## Verified public reads
+## Employer catalog
+
+On 2026-12-29 the public connectors returned 155 listings with a Costa Rica location across 34 distinct publisher boards. The count excludes worldwide-only matches and unlisted posts. It is a point-in-time count by publisher, not a count of unique employers hiring directly or a guarantee of ongoing vacancies. The sample favors software, infrastructure, security, data and support teams. Some publishers also recruit for other roles.
+
+| Employer and official board | Provider | Costa Rica listings |
+| --- | --- | ---: |
+| [3Y Health](https://jobs.ashbyhq.com/3y-health) | Ashby | 7 |
+| [ActiveCampaign](https://jobs.lever.co/activecampaign) | Lever | 1 |
+| [airSlate](https://jobs.lever.co/airslate) | Lever | 2 |
+| [Aleph](https://jobs.lever.co/aleph) | Lever | 3 |
+| [Backblaze](https://job-boards.greenhouse.io/backblaze) | Greenhouse | 11 |
+| [Bluelight Consulting](https://jobs.lever.co/bluelightconsulting) | Lever | 10 |
+| [Capchase](https://jobs.ashbyhq.com/capchase) | Ashby | 1 |
+| [Clara](https://job-boards.greenhouse.io/clara) | Greenhouse | 1 |
+| [Cloudbeds](https://job-boards.greenhouse.io/cloudbeds) | Greenhouse | 2 |
+| [Coforge](https://job-boards.greenhouse.io/encora10) | Greenhouse | 53 |
+| [Datacor](https://job-boards.greenhouse.io/datacor) | Greenhouse | 1 |
+| [EBANX](https://job-boards.greenhouse.io/ebanx) | Greenhouse | 1 |
+| [Empirical](https://jobs.ashbyhq.com/empirical) | Ashby | 1 |
+| [JBS Dev](https://jobs.ashbyhq.com/jbs-dev) | Ashby | 1 |
+| [Komodo Health](https://job-boards.greenhouse.io/komodohealth) | Greenhouse | 1 |
+| [Latin Top Jobs Group](https://jobs.lever.co/ltjgroup) | Lever | 7 |
+| [Livefront](https://job-boards.greenhouse.io/livefront) | Greenhouse | 1 |
+| [Manifest OS](https://jobs.ashbyhq.com/manifest-os) | Ashby | 1 |
+| [Meridial](https://job-boards.eu.greenhouse.io/agency) | Greenhouse | 6 |
+| [Mimica](https://jobs.ashbyhq.com/mimica) | Ashby | 3 |
+| [NTT DATA](https://job-boards.greenhouse.io/nttdatausa) | Greenhouse | 2 |
+| [OfficeSpace Software](https://job-boards.greenhouse.io/officespacesoftware) | Greenhouse | 4 |
+| [Owner.com](https://jobs.ashbyhq.com/owner) | Ashby | 5 |
+| [Penumbra](https://jobs.lever.co/penumbrainc) | Lever | 9 |
+| [Pragmatike](https://jobs.ashbyhq.com/pragmatike) | Ashby | 3 |
+| [ROLLER](https://job-boards.greenhouse.io/roller) | Greenhouse | 1 |
+| [SimSpace](https://jobs.ashbyhq.com/simspace-corporation) | Ashby | 2 |
+| [Sterlington, PLLC](https://job-boards.greenhouse.io/sterlingtonpllc) | Greenhouse | 1 |
+| [Sumo Logic](https://job-boards.greenhouse.io/sumologic) | Greenhouse | 4 |
+| [Tebra](https://job-boards.greenhouse.io/tebra) | Greenhouse | 4 |
+| [Tweag by Modus Create](https://job-boards.greenhouse.io/tweag) | Greenhouse | 1 |
+| [Veeam Software](https://job-boards.eu.greenhouse.io/veeamsoftware) | Greenhouse | 3 |
+| [Worldly](https://jobs.ashbyhq.com/worldly) | Ashby | 1 |
+| [Zscaler](https://job-boards.greenhouse.io/zscaler) | Greenhouse | 1 |
+
+The [catalog](../frontend/src/catalog.ts) uses direct provider URLs and the token from each URL, including the current Coforge board under `encora10`. The public API and its posting links supplied the board identities. The Lever directory pages were unavailable to the research browser, so the check used public API results and indexed official Lever postings. Bluelight is limited to its exact San Jose location. Every catalog board returned at least one normalized listing explicitly naming Costa Rica or identifying it in structured location fields. Region-only matches, mentions in boilerplate and inaccessible or oversized boards were insufficient. No real postings were imported during this check.
+
+For local employers, [Edify](https://edify.cr/es/carrera-profesional/vacantes/), [Akurey](https://www.akurey.com/careers/) and [FusionHit](https://fusionhit.com/careers/) are manual links under **Discover → Boards**. No compatible verified board was established. The catalog identifies hiring location, not corporate nationality. Employer terms still require review before registration is enabled.
+
+## Original phase 7 public reads
 
 | Employer board | Source and token | Scope | Returned | Matched |
 | --- | --- | --- | ---: | ---: |
@@ -11,7 +56,7 @@ Reviewed on 2026-12-29 for personal discovery. Each connector reads public listi
 | [JBS Dev](https://jobs.ashbyhq.com/jbs-dev) | Ashby `jbs-dev` | Listed roles | 2 | 1 |
 | [SimSpace](https://jobs.ashbyhq.com/simspace-corporation) | Ashby `simspace-corporation` | Listed roles | 24 | 2 |
 
-These are observations at test time. The four examples under **Discover → Boards** only fill in the registration form. Review the employer's own site and terms before enabling. A staffing firm's board identifies the publisher and may omit the end client. Check the original role and eligibility before applying.
+These are observations at test time. These four boards are also in the expanded catalog. The catalog does not activate a board automatically. Review the employer's own site and terms before enabling. A staffing firm's board identifies the publisher and may omit the end client. Check the original role and eligibility before applying.
 
 A separate check confirmed both Lever examples return exactly one row when the registration check requests a single result. The live test ran the adapters in Compose, normalized each response and compared the resulting URL byte for byte with the source posting field. Each of the 20 matches was written twice to a temporary PostgreSQL transaction. All replays returned the same ID with unchanged content. All transactions rolled back. No job text was committed to Git, sent to Codex or added to the personal workspace. This was a replay of the same responses. Live postings can change between searches.
 
